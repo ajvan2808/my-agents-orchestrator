@@ -1,0 +1,85 @@
+import path from 'node:path';
+import { createHash } from 'node:crypto';
+
+export interface Worker {
+  name: string;
+  /** Projects this worker may read. 'shared' is always readable. */
+  projects: string[];
+}
+
+export interface Config {
+  /** Knowledge root: contains cards/ */
+  root: string;
+  dbFile: string;
+  inboxDir: string;
+  /** Mirrors of git/web sources live here. */
+  dataDir: string;
+  port: number;
+  /** Interface to bind. Default 127.0.0.1; set to the VPN address (e.g. 10.10.0.2) or 0.0.0.0 deliberately. */
+  host: string;
+  /** sha256(token) -> worker. Static workers from env; more can be created in the dashboard. */
+  tokens: Map<string, Worker>;
+  /** Dashboard/admin API token. Admin API is disabled when empty. */
+  adminToken: string;
+  /**
+   * Where the dashboard and admin API may be reached from. 'local' (default): only directly from this machine (loopback, and
+   * not through a reverse proxy/tunnel, which is detected by forwarding headers). 'any': from any address (e.g. a trusted LAN).
+   * Workers' /mcp and /probe endpoints are always reachable; they need a worker token.
+   */
+  adminFrom: 'local' | 'any';
+  /** PEM files for serving HTTPS directly (both required). Without them the gateway speaks plain HTTP. */
+  tlsCert: string;
+  tlsKey: string;
+  /** Address workers should use if it differs from what the machine can detect (e.g. a DNS name or a reverse proxy). */
+  publicUrl: string;
+  claudeBin: string;
+  /** 'hash' (no deps, offline) | 'transformers:<hf-model-id>' (needs @huggingface/transformers) */
+  embedder: string;
+  /** Commit card changes if the knowledge root is a git repository. */
+  gitCommit: boolean;
+}
+
+export function hashToken(token: string): string {
+  return createHash('sha256').update(token).digest('hex');
+}
+
+/**
+ * KB_TOKENS="alice:tokenA:projX+projY,bob:tokenB"
+ * Third field (projects) is optional; default is shared-only.
+ */
+export function parseTokens(spec: string | undefined): Map<string, Worker> {
+  const out = new Map<string, Worker>();
+  for (const part of (spec ?? '').split(',').map((s) => s.trim()).filter(Boolean)) {
+    const [name, token, projects] = part.split(':');
+    if (!name || !token) throw new Error(`Bad KB_TOKENS entry (want name:token[:p1+p2]): "${part}"`);
+    out.set(hashToken(token), { name, projects: projects ? projects.split('+') : [] });
+  }
+  return out;
+}
+
+export function loadConfig(
+  env: NodeJS.ProcessEnv = process.env,
+  overrides: Partial<Config> = {},
+): Config {
+  const cfg: Config = {
+    root: path.resolve(env.KB_ROOT ?? './knowledge'),
+    dbFile: path.resolve(env.KB_DB ?? './data/index.db'),
+    inboxDir: path.resolve(env.KB_INBOX ?? './inbox'),
+    dataDir: path.resolve(env.KB_DATA ?? './data'),
+    port: Number(env.KB_PORT ?? 8787),
+    // Reachable from other machines by default: a valid worker token is the only gate. KB_HOST=127.0.0.1 keeps it to this machine.
+    host: env.KB_HOST ?? '0.0.0.0',
+    tokens: parseTokens(env.KB_TOKENS),
+    adminToken: env.KB_ADMIN_TOKEN ?? '',
+    adminFrom: env.KB_ADMIN_FROM === 'any' ? 'any' : 'local',
+    tlsCert: env.KB_TLS_CERT ?? '',
+    tlsKey: env.KB_TLS_KEY ?? '',
+    publicUrl: env.KB_PUBLIC_URL ?? '',
+    claudeBin: env.KB_CLAUDE_BIN ?? 'claude',
+    embedder: env.KB_EMBEDDER ?? 'hash',
+    gitCommit: env.KB_GIT === '1',
+  };
+  const merged = { ...cfg, ...overrides };
+  if (!!merged.tlsCert !== !!merged.tlsKey) throw new Error('KB_TLS_CERT and KB_TLS_KEY must be set together');
+  return merged;
+}

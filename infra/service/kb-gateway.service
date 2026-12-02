@@ -1,0 +1,20 @@
+# Linux (systemd). Install:  sudo cp kb-gateway.service /etc/systemd/system/ && sudo systemctl enable --now kb-gateway
+# Run as a normal user that has done `claude login` (or whose env has ANTHROPIC_API_KEY): the orchestrator is the claude CLI.
+[Unit]
+Description=KB gateway (agent orchestrator)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=kb
+WorkingDirectory=/opt/agent-orchestrator
+EnvironmentFile=/etc/kb-gateway.env
+ExecStart=/usr/bin/env npx tsx src/main.ts serve
+Restart=on-failure
+RestartSec=5
+# hardening
+NoNewPrivileges=true
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,11 @@
+# /etc/wireguard/wg0.conf on the RELAY (public VPS).  wg-quick up wg0
+# Generate keys:  wg genkey | tee relay.key | wg pubkey > relay.pub
+[Interface]
+Address = 10.10.0.1/24
+ListenPort = 51820
+PrivateKey = <relay private key>
+
+# The orchestrator machine. It dials OUT to the relay, so nothing needs to be opened on the company network.
+[Peer]
+PublicKey = <orchestrator public key>
+AllowedIPs = 10.10.0.2/32

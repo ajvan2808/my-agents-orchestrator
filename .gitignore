@@ -1,0 +1,14 @@
+node_modules/
+data/
+inbox/
+*.db
+*.db-wal
+*.db-shm
+.env
+tokens.local.*
+
+# runtime state of a running instance: tokens, index, inbox, knowledge built from real work. Never commit.
+local/
+*.bak
+.DS_Store
+npm-debug.log*

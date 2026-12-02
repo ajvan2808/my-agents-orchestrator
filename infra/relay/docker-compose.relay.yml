@@ -1,0 +1,15 @@
+# Run on the relay VPS:  docker compose -f docker-compose.relay.yml up -d
+# host networking so Caddy can reach the WireGuard address (10.10.0.2) directly.
+services:
+  caddy:
+    image: caddy:2
+    network_mode: host
+    restart: unless-stopped
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+      - /var/log/caddy:/var/log/caddy
+volumes:
+  caddy_data:
+  caddy_config:

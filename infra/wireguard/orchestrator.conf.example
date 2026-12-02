@@ -1,0 +1,12 @@
+# /etc/wireguard/wg0.conf on the ORCHESTRATOR machine (inside the company network).
+# Only the tunnel subnet is routed through the VPN (split tunnel); Anthropic/git/web traffic keeps using the
+# normal route / company proxy. Do NOT set AllowedIPs = 0.0.0.0/0 unless you really want all egress via the relay.
+[Interface]
+Address = 10.10.0.2/24
+PrivateKey = <orchestrator private key>
+
+[Peer]
+PublicKey = <relay public key>
+Endpoint = kb.example.com:51820
+AllowedIPs = 10.10.0.1/32
+PersistentKeepalive = 25

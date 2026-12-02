@@ -1,0 +1,34 @@
+# Public relay (a small VPS). Workers reach the gateway through here; the gateway itself lives on the
+# orchestrator machine and is only reachable over the WireGuard tunnel (10.10.0.2).
+#
+# Only the worker-facing paths are forwarded. /dashboard and /admin/api are NOT exposed to the Internet:
+# reach them over the tunnel (e.g. ssh -L 8787:10.10.0.2:8787 relay) or via your VPN.
+#
+# Replace kb.example.com with your domain (DNS A record -> this server). Caddy gets the TLS certificate itself.
+
+kb.example.com {
+	encode zstd gzip
+
+	@worker path /mcp /probe/poll /probe/answer /healthz
+	handle @worker {
+		request_body {
+			max_size 2MB
+		}
+		reverse_proxy 10.10.0.2:8787 {
+			flush_interval -1
+			transport http {
+				# /probe/poll holds the request for up to ~30 s
+				response_header_timeout 60s
+				read_timeout 60s
+			}
+		}
+	}
+
+	handle {
+		respond "not found" 404
+	}
+
+	log {
+		output file /var/log/caddy/kb-access.log
+	}
+}

@@ -1,0 +1,29 @@
+{
+  "name": "agent-orchestrator",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Knowledge gateway: workers ask, orchestrator researches once and stores cards",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "dev": "tsx src/main.ts serve",
+    "reindex": "tsx src/main.ts reindex",
+    "ask": "tsx src/main.ts ask",
+    "netcheck": "tsx scripts/netcheck.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "NODE_NO_WARNINGS=1 tsx --test test/*.test.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.12.0",
+    "undici": "^6.29.1",
+    "yaml": "^2.5.0",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.6.0"
+  }
+}
