@@ -20,19 +20,39 @@ mới có MCP `kb` và gọi sang orchestrator. Mọi nơi khác không đổi g
 1. Một agent đã **cài và đăng nhập**: Claude Code (`claude`), OpenAI Codex (`codex`) hoặc Google Antigravity (`agy`).
 2. Node.js ≥ 18 (`node -v`).
 3. Thư mục **`worker-kit/`** của repo này (clone repo hoặc chép riêng thư mục đó; **không cần `npm install`**).
-4. Từ quản trị: **URL** (dạng `http://<IP>:8787/mcp`) và **token của bạn**. Có token đúng là đủ để gọi; không cần cấu hình mạng nào khác.
+4. **URL và token: xin người quản trị orchestrator** (người chạy máy trung tâm). Bạn không tự tạo được hai thứ này.
+
+   | Cần | Là gì | Lấy ở đâu |
+   |---|---|---|
+   | **URL** | địa chỉ của orchestrator trên mạng, **không phải đường dẫn thư mục**. Dạng `http://<IP máy orchestrator>:8787/mcp`, ví dụ `http://192.168.1.6:8787/mcp` | quản trị gửi cho bạn. Họ thấy nó ở dashboard, tab **Workers** (mục địa chỉ cho worker), hoặc trong log khi khởi động gateway |
+   | **Token** | mật khẩu riêng của bạn, bắt đầu bằng `kbw_`; hiện **một lần** lúc tạo | quản trị tạo ở dashboard, tab **Workers → tạo worker** (đặt tên bạn và project bạn được xem) rồi gửi riêng cho bạn |
+
+   Có URL và token đúng là đủ để gọi; không cần cấu hình mạng nào khác. Máy bạn phải tới được máy orchestrator qua mạng (cùng LAN hoặc VPN). Thử nhanh: `curl -s -o /dev/null -w "%{http_code}\n" -H "Authorization: Bearer <TOKEN>" <URL gốc không có /mcp>/profile` trả `200` là thông (`401` là sai token, không có kết quả là không tới được máy chủ).
 
 ### Bước 1. Lưu địa chỉ và token (một lần)
 ```bash
 node worker-kit/kb.mjs init --url <URL> --token <TOKEN>
+# ví dụ: node worker-kit/kb.mjs init --url http://192.168.1.6:8787/mcp --token kbw_xxxxxxxx
 ```
+`<URL>` và `<TOKEN>` là hai giá trị quản trị đã gửi cho bạn (xem mục "Bạn cần"). Bước này chỉ **lưu** chúng vào máy bạn; chưa cài gì vào thư mục dự án nào (đó là bước 2).
 Lưu vào `~/.kb-worker/config.json` (chmod 600, có chứa token: giữ riêng tư). Không muốn lưu token: thêm `--no-save-token` và đặt biến `KB_TOKEN` mỗi lần chạy `add`/`sync`.
 
 ### Bước 2. Chọn thư mục dự án dùng orchestrator (lặp lại cho từng thư mục)
 ```bash
-node worker-kit/kb.mjs add ~/work/billing
+node worker-kit/kb.mjs add <THƯ-MỤC-DỰ-ÁN>
 ```
-Chỉ vậy là đủ: tự phát hiện agent có trên máy (Claude Code, Codex, Antigravity) và cài cho thư mục đó. Mọi cờ dưới đây đều **tuỳ chọn**:
+**`<THƯ-MỤC-DỰ-ÁN>` là gì:** thư mục trên **máy của bạn** mà bạn sẽ mở agent (Claude Code, Codex, agy) để làm việc cho dự án này, thường là thư mục gốc của repo/workspace dự án. `~/work/billing` trong các ví dụ chỉ là tên minh hoạ; bạn thay bằng thư mục thật của mình.
+
+**Lấy nó như thế nào** (chọn một):
+| Cách | Làm |
+|---|---|
+| Đang đứng trong thư mục đó | `cd <thư mục dự án>` rồi chạy `node <đường dẫn tới worker-kit>/kb.mjs add .` (`.` là thư mục hiện tại) |
+| Xem đường dẫn đầy đủ | `cd <thư mục dự án> && pwd` in ra đường dẫn tuyệt đối, ví dụ `/Users/an/work/billing`; copy làm tham số |
+| Kéo thả | gõ `node worker-kit/kb.mjs add ` rồi kéo thư mục từ Finder/Explorer vào cửa sổ terminal |
+
+Dạng đường dẫn đều được: tuyệt đối (`/Users/an/work/billing`), tương đối so với nơi bạn đang chạy lệnh (`../billing`), hoặc có `~`. Thư mục phải **đã tồn tại**; không đăng ký thư mục home hay thư mục gốc `/` (kb sẽ có mặt ở mọi nơi), hãy chọn thư mục của một dự án cụ thể. Có nhiều dự án thì chạy lệnh một lần cho mỗi thư mục. Đăng ký thư mục nào thì chỉ agent mở trong thư mục đó (và thư mục con) mới thấy `kb`.
+
+Không cần tham số nào khác: lệnh tự phát hiện agent có trên máy (Claude Code, Codex, Antigravity) và cài cho thư mục đó. Mọi cờ dưới đây đều **tuỳ chọn**:
 
 | Cờ | Dùng khi |
 |---|---|
