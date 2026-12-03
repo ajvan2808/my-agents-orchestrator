@@ -33,31 +33,57 @@ const GIT_END = '# kb-worker-kit:end';
 /** What the knowledge base covers. Only prompts inside this scope should go through the `kb` tools. */
 export function scopeText(c) {
   if (c.topic) return c.topic.replace(/\s+/g, ' ').trim();
+  // the description usually ends with a full stop and the templates add their own
+  if (c.profile?.name) return `dự án "${c.profile.name}"${c.profile.description ? `: ${c.profile.description.replace(/[\s.]+$/, '')}` : ''}`;
   if (c.kbProject) return `dự án "${c.kbProject}" (kiến trúc, quy ước, API và tài liệu nội bộ, quyết định)`;
   return 'tri thức nội bộ của team (kiến trúc, quy ước, API và tài liệu nội bộ, quyết định)';
 }
 
-/** SKILL.md is a template: {{DESCRIPTION}} becomes a YAML-safe quoted scalar, {{SCOPE}} the plain scope text. */
+/**
+ * SKILL.md is a template: {{DESCRIPTION}} becomes a YAML-safe quoted scalar; {{SCOPE}}, {{USE_WHEN}} and {{DONT_USE_WHEN}} come from
+ * the project profile published by the orchestrator (or generic text when there is none).
+ */
 export function renderSkill(template, c) {
   const scope = scopeText(c);
+  const use = c.profile?.useWhen ?? [];
+  const dont = c.profile?.dontUseWhen ?? [];
+  const examples = use.length ? ` Ví dụ: ${use.join('; ')}.`.slice(0, 320) : '';
   const description =
-    `Dùng khi câu hỏi hoặc việc đang làm thuộc phạm vi: ${scope}, và cần tra cứu thông tin/tri thức nội bộ; ` +
-    'và khi vừa xong một việc trong phạm vi đó có kết luận đáng lưu. KHÔNG dùng cho câu hỏi chung không liên quan tới phạm vi này.';
-  return template.replace('{{DESCRIPTION}}', () => JSON.stringify(description)).replaceAll('{{SCOPE}}', () => scope);
+    `Dùng khi câu hỏi hoặc việc đang làm thuộc phạm vi: ${scope}, và cần tra cứu thông tin/tri thức nội bộ.${examples} ` +
+    'Cũng dùng khi vừa xong một việc trong phạm vi đó có kết luận đáng lưu. KHÔNG dùng cho câu hỏi chung không liên quan tới phạm vi này.';
+  const bullets = (xs, fallback) => (xs.length ? xs.map((x) => `- ${x}`).join('\n') : fallback);
+  return template
+    .replace('{{DESCRIPTION}}', () => JSON.stringify(description))
+    .replace('{{USE_WHEN}}', () => bullets(use, '- Câu hỏi hoặc việc đang làm thuộc phạm vi trên và cần thông tin mà bạn chưa có trong ngữ cảnh.'))
+    .replace('{{DONT_USE_WHEN}}', () => bullets(dont, '').replace(/^$/, '- (không có mục riêng; áp dụng các mục chung dưới đây)'))
+    .replaceAll('{{SCOPE}}', () => scope);
 }
 
 export function rulesBlock(c) {
   const scope = scopeText(c);
+  const use = c.profile?.useWhen ?? [];
+  const dont = c.profile?.dontUseWhen ?? [];
   return [
     MD_BEGIN,
     '## Kho tri thức (MCP "kb")',
     `- Phạm vi: ${scope}.`,
     '- CHỈ gọi `ask` của MCP "kb" cho câu hỏi thuộc phạm vi này. Câu hỏi chung (cú pháp ngôn ngữ, thư viện công khai, việc không liên quan) thì KHÔNG dùng kb, cứ làm bình thường.',
+    ...(use.length ? ['- Thuộc phạm vi (nên hỏi kb), ví dụ:', ...use.map((x) => `  - ${x}`)] : []),
+    ...(dont.length ? ['- KHÔNG dùng kb cho:', ...dont.map((x) => `  - ${x}`)] : []),
     '- Nếu `ask` trả "ĐANG XỬ LÝ (request_id=N)": làm việc khác rồi gọi `await_answer`.',
     '- Xong việc thuộc phạm vi này có kết luận đã kiểm chứng: `publish_result`. Không nộp secret/dữ liệu nhạy cảm.',
     ...(c.centralize ? ['- Với câu hỏi thuộc phạm vi này, không tự web-search; research đi qua `ask`.'] : []),
     MD_END,
   ].join('\n');
+}
+
+/**
+ * agy loads modular rules from <workspace>/.agents/rules/*.md (user level: ~/.gemini/config/rules/) when they carry a `trigger`
+ * frontmatter. This file is wholly ours (so it is simply written / deleted) and, unlike AGENTS.md, belongs to nobody else.
+ * Measured with agy: with only the MCP server it did not use the kb for in-scope prompts; with just this file it did.
+ */
+export function agyRuleFile(c) {
+  return `---\ntrigger: always_on\n---\n${rulesBlock(c).replace(MD_BEGIN, '').replace(MD_END, '').trim()}\n`;
 }
 
 /** Replace the marked block if present, otherwise append it. */
@@ -91,8 +117,10 @@ export function makeIo({ dry, log }) {
       fs.writeFileSync(f, content);
       if (mode) fs.chmodSync(f, mode);
     },
+    // Back up ONCE: the .bak is the file as it was before the kit first touched it. Re-running must not overwrite it with the
+    // kit's own previous output (which for token-bearing files would only leave extra copies of the token lying around).
     backup(f) {
-      if (!dry && fs.existsSync(f)) fs.copyFileSync(f, `${f}.bak`);
+      if (!dry && fs.existsSync(f) && !fs.existsSync(`${f}.bak`)) fs.copyFileSync(f, `${f}.bak`);
     },
     chmod(f, mode) {
       if (!dry && fs.existsSync(f)) fs.chmodSync(f, mode);
@@ -130,10 +158,10 @@ export function excludeFromGit(io, dir, relPaths) {
 
 /** Paths that must stay out of git for one agent in a project (they hold a token, or are only yours). */
 export function excludeEntries(agent, c) {
-  const skill = c.share ? [] : ['.agents/skills/kb-research/'];
-  if (agent === 'claude') return ['.claude/settings.local.json', '.claude/settings.local.json.bak', ...(c.share ? [] : ['CLAUDE.local.md', '.claude/skills/kb-research/'])];
+  const skill = c.share || !c.withRules ? [] : ['.agents/skills/kb-research/'];
+  if (agent === 'claude') return ['.claude/settings.local.json', '.claude/settings.local.json.bak', ...(c.share || !c.withRules ? [] : ['CLAUDE.local.md', '.claude/skills/kb-research/'])];
   if (agent === 'codex') return ['.codex/config.toml', '.codex/config.toml.bak', ...skill];
-  if (agent === 'agy') return ['.agents/mcp_config.json', '.agents/mcp_config.json.bak', ...skill]; // the .bak holds the token too
+  if (agent === 'agy') return ['.agents/mcp_config.json', '.agents/mcp_config.json.bak', ...skill, ...(c.withRules || c.share ? [] : ['.agents/rules/kb.md'])]; // the .bak holds the token too
   return [];
 }
 
@@ -178,6 +206,41 @@ function pruneEmpty(io, dir, stop) {
   }
 }
 
+/**
+ * Lean mode (the default) installs nothing but the MCP connection and its permissions: the project profile reaches the agent
+ * through the MCP server's own instructions and tool descriptions, and the folder it runs in tells it which project it is in.
+ * Measured with Claude Code: same behaviour with and without the skill/rules files. This removes what an earlier
+ * `--with-rules` install left behind so the folder matches the chosen mode.
+ */
+function removeRulesAndSkill(io, agent, c) {
+  const project = c.scope === 'project';
+  if (agent === 'claude') {
+    const dir = project ? c.dir : (c.claudeDir ?? path.join(os.homedir(), '.claude'));
+    io.remove(project ? path.join(dir, '.claude/skills/kb-research') : path.join(dir, 'skills/kb-research'));
+    for (const md of project ? ['CLAUDE.local.md', 'CLAUDE.md'] : ['CLAUDE.md']) dropBlock(io, path.join(dir, md));
+    if (project) {
+      pruneEmpty(io, path.join(dir, '.claude/skills'), dir);
+      pruneEmpty(io, path.join(dir, '.claude'), dir);
+    }
+    return;
+  }
+  if (project) {
+    io.remove(path.join(c.dir, '.agents/skills/kb-research'));
+    dropBlock(io, path.join(c.dir, 'AGENTS.md'));
+    pruneEmpty(io, path.join(c.dir, '.agents/skills'), c.dir);
+    return;
+  }
+  if (agent === 'codex') {
+    const home = c.codexDir ?? process.env.CODEX_HOME ?? path.join(os.homedir(), '.codex');
+    io.remove(path.join(c.agentsSkillsDir ?? path.join(os.homedir(), '.agents', 'skills'), 'kb-research'));
+    for (const f of ['AGENTS.override.md', 'AGENTS.md']) dropBlock(io, path.join(home, f));
+  } else {
+    const gemini = path.join(os.homedir(), '.gemini');
+    io.remove(path.join(gemini, 'config', 'skills', 'kb-research'));
+    dropBlock(io, path.join(gemini, 'AGENTS.md'));
+  }
+}
+
 function readJson(io, file) {
   const raw = io.read(file);
   if (!raw.trim()) return {};
@@ -210,13 +273,12 @@ export function installClaude(io, c) {
   const notes = [];
   const project = c.scope === 'project';
   const dir = project ? c.dir : (c.claudeDir ?? path.join(os.homedir(), '.claude'));
-  const skillFile = project ? path.join(dir, '.claude/skills/kb-research/SKILL.md') : path.join(dir, 'skills/kb-research/SKILL.md');
-  io.write(skillFile, c.skill);
-
-  if (!c.noRules) {
+  if (c.withRules) {
+    const skillFile = project ? path.join(dir, '.claude/skills/kb-research/SKILL.md') : path.join(dir, 'skills/kb-research/SKILL.md');
+    io.write(skillFile, c.skill);
     const md = project ? mdTarget(c, dir, 'CLAUDE.md', 'CLAUDE.local.md') : path.join(dir, 'CLAUDE.md');
     io.write(md, upsertBlock(io.read(md), rulesBlock(c)));
-  }
+  } else removeRulesAndSkill(io, 'claude', c);
 
   const setFile = project ? path.join(dir, '.claude/settings.local.json') : path.join(dir, 'settings.json');
   const settings = readJson(io, setFile);
@@ -285,12 +347,12 @@ export function installCodex(io, c) {
 
   if (c.scope === 'project') {
     const dir = c.dir;
-    io.write(path.join(dir, '.agents/skills/kb-research/SKILL.md'), c.skill);
-    if (!c.noRules) {
+    if (c.withRules) {
+      io.write(path.join(dir, '.agents/skills/kb-research/SKILL.md'), c.skill);
       const md = path.join(dir, 'AGENTS.md');
       io.write(md, upsertBlock(io.read(md), rulesBlock(c)));
-      notes.push('Khối quy tắc nằm trong AGENTS.md của dự án (file này thường được commit). Dùng --no-rules nếu không muốn sửa file đó.');
-    }
+      notes.push('Khối quy tắc nằm trong AGENTS.md của dự án (file này thường được commit).');
+    } else removeRulesAndSkill(io, 'codex', c);
     if (!c.noMcp) {
       if (c.tokenInConfig && !c.token) throw new Error('--token-in-config needs --token (or KB_TOKEN)');
       writeCodexMcpBlock(io, path.join(dir, '.codex', 'config.toml'), c);
@@ -311,15 +373,14 @@ export function installCodex(io, c) {
     return { notes };
   }
 
-  const skillDir = c.agentsSkillsDir ?? path.join(os.homedir(), '.agents', 'skills');
-  io.write(path.join(skillDir, 'kb-research', 'SKILL.md'), c.skill);
-
-  if (!c.noRules) {
+  if (c.withRules) {
+    const skillDir = c.agentsSkillsDir ?? path.join(os.homedir(), '.agents', 'skills');
+    io.write(path.join(skillDir, 'kb-research', 'SKILL.md'), c.skill);
     const override = path.join(home, 'AGENTS.override.md');
     const agentsMd = io.exists(override) ? override : path.join(home, 'AGENTS.md');
     if (agentsMd === override) notes.push('Có AGENTS.override.md nên khối quy tắc được ghi vào đó (Codex chỉ đọc một trong hai file).');
     io.write(agentsMd, upsertBlock(io.read(agentsMd), rulesBlock(c)));
-  }
+  } else removeRulesAndSkill(io, 'codex', c);
 
   const cfg = path.join(home, 'config.toml');
   if (!c.noMcp) {
@@ -364,11 +425,16 @@ export function installAgy(io, c) {
   const gemini = path.join(os.homedir(), '.gemini');
   const project = c.scope === 'project';
 
-  io.write(project ? path.join(c.dir, '.agents/skills/kb-research/SKILL.md') : path.join(gemini, 'config', 'skills', 'kb-research', 'SKILL.md'), c.skill);
-  if (!c.noRules) {
+  const rulesFile = project ? path.join(c.dir, '.agents', 'rules', 'kb.md') : path.join(gemini, 'config', 'rules', 'kb.md');
+  if (c.withRules) {
+    io.write(project ? path.join(c.dir, '.agents/skills/kb-research/SKILL.md') : path.join(gemini, 'config', 'skills', 'kb-research', 'SKILL.md'), c.skill);
     const md = project ? path.join(c.dir, 'AGENTS.md') : path.join(gemini, 'AGENTS.md');
     io.write(md, upsertBlock(io.read(md), rulesBlock(c)));
-    if (project) notes.push('Khối quy tắc nằm trong AGENTS.md của dự án (file này thường được commit). Dùng --no-rules nếu không muốn sửa file đó.');
+    if (project) notes.push('Khối quy tắc nằm trong AGENTS.md của dự án (file này thường được commit).');
+    io.remove(rulesFile); // AGENTS.md carries the rules in this mode
+  } else {
+    removeRulesAndSkill(io, 'agy', c);
+    io.write(rulesFile, agyRuleFile(c));
   }
 
   const settingsFile = path.join(gemini, 'antigravity-cli', 'settings.json');
@@ -477,11 +543,14 @@ export function uninstallAgy(io, c) {
     }
     dropServer(path.join(c.dir, '.agents', 'mcp_config.json'));
     io.remove(path.join(c.dir, '.agents', 'mcp_config.json.bak'));
+    io.remove(path.join(c.dir, '.agents', 'rules', 'kb.md'));
+    pruneEmpty(io, path.join(c.dir, '.agents/rules'), c.dir);
     pruneEmpty(io, path.join(c.dir, '.agents/skills'), c.dir);
     pruneEmpty(io, path.join(c.dir, '.agents'), c.dir);
     return { notes: ['Luật mcp(kb/*) trong ~/.gemini/antigravity-cli/settings.json được giữ lại (vô hại khi không có server "kb"); gỡ bằng --scope user --uninstall.'] };
   }
   io.remove(path.join(gemini, 'config', 'skills', 'kb-research'));
+  io.remove(path.join(gemini, 'config', 'rules', 'kb.md'));
   dropBlock(io, path.join(gemini, 'AGENTS.md'));
   if (hasBin('agy')) io.run('agy', ['mcp', 'remove', MCP_NAME], { quiet: true });
   dropServer(path.join(gemini, 'config', 'mcp_config.json'));
@@ -504,11 +573,18 @@ export function verifyInstall(agent, c) {
   const chk = (ok, msg) => out.push({ ok, msg });
   const has = (f, needle) => fs.existsSync(f) && (!needle || fs.readFileSync(f, 'utf8').includes(needle));
   const d = c.dir;
-  const skill = agent === 'claude' ? '.claude/skills/kb-research/SKILL.md' : '.agents/skills/kb-research/SKILL.md';
-  chk(has(path.join(d, skill)), `skill ${skill}`);
-  if (!c.noRules) {
+  if (c.withRules) {
+    const skill = agent === 'claude' ? '.claude/skills/kb-research/SKILL.md' : '.agents/skills/kb-research/SKILL.md';
+    chk(has(path.join(d, skill)), `skill ${skill}`);
     const md = agent === 'claude' ? (c.share ? 'CLAUDE.md' : 'CLAUDE.local.md') : 'AGENTS.md';
-    chk(has(path.join(d, md), MD_BEGIN), `quy tắc trong ${md}`);
+    // when the profile could not be fetched we cannot tell what the block should say, so only check that it exists
+    const expected = c.profileUnknown ? MD_BEGIN : rulesBlock(c);
+    chk(has(path.join(d, md), expected), c.profileUnknown ? `quy tắc trong ${md}` : `quy tắc trong ${md} khớp hồ sơ dự án hiện tại (nếu lệch: kb sync)`);
+  }
+  if (agent === 'agy' && !c.withRules) {
+    const f = path.join(d, '.agents', 'rules', 'kb.md');
+    const exact = c.profileUnknown ? true : fs.existsSync(f) && fs.readFileSync(f, 'utf8') === agyRuleFile(c);
+    chk(fs.existsSync(f) && exact, c.profileUnknown ? 'file hướng dẫn agy .agents/rules/kb.md' : 'file hướng dẫn agy .agents/rules/kb.md khớp hồ sơ dự án hiện tại (nếu lệch: kb sync)');
   }
   if (agent === 'claude') {
     chk(has(path.join(d, '.claude/settings.local.json'), `mcp__${MCP_NAME}__ask`), 'quyền tool trong .claude/settings.local.json');

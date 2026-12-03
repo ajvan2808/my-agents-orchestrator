@@ -12,7 +12,7 @@
 //   node worker-kit/kb.mjs remove ~/work/billing [--agent codex]    undo it for a folder (or one agent in it)
 //
 // add/remove/sync accept --dry-run. `add` options: --project <kb project> --topic "<scope>" --agent <a,b|auto> --share
-//   --no-rules --centralize --block-web --token-in-config (codex).  Everything `add` does is described in docs/SETUP.md.
+//   --with-rules (also write a skill and rules block; default is MCP only) --no-rules --share --centralize --block-web --token-in-config (codex).  Everything `add` does is described in docs/SETUP.md.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -20,6 +20,7 @@ import { fileURLToPath } from 'node:url';
 import {
   AGENT_IDS, INSTALLERS, UNINSTALLERS, detectAgents, excludeEntries, hasBin, makeIo, renderSkill, scopeText, setGitExcludes, verifyInstall,
 } from './lib/agents.mjs';
+import { fetchProfile } from './lib/profile.mjs';
 import { canonical, configPath, dropFolder, findFolder, loadConfig, saveConfig, upsertFolder } from './lib/registry.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -36,6 +37,30 @@ const die = (m, code = 2) => {
   process.exit(code);
 };
 const tokenOf = (cfg) => process.env.KB_TOKEN || cfg.token || '';
+
+// The orchestrator's project profile (what the project is, when to use / not use the kb). One fetch per command.
+let PROFILE = { profile: null, configured: false, error: null };
+async function loadProfile(cfg, { quiet = false } = {}) {
+  const r = await fetchProfile(cfg.url, tokenOf(cfg));
+  const say = (m) => !quiet && console.log(m);
+  if (r.profile) {
+    cfg.profile = r.profile; // remember the last profile we could read
+    PROFILE = r;
+    say(`Hồ sơ dự án từ orchestrator: "${r.profile.name}" (skill và quy tắc của agent dựa trên hồ sơ này)`);
+  } else if (!r.error) {
+    delete cfg.profile; // the orchestrator answered: it has no profile (or the admin removed it)
+    PROFILE = r;
+    say('Orchestrator chưa khai báo hồ sơ dự án; dùng hướng dẫn chung. Quản trị khai báo ở dashboard, tab Project, rồi worker chạy "kb sync".');
+  } else if (cfg.profile) {
+    // cannot ask right now (no token for this agent, or the gateway is down): keep the last known guidance instead of downgrading it
+    PROFILE = { profile: cfg.profile, configured: true, error: null };
+    if (r.error !== 'no url/token') say(`Không hỏi được orchestrator (${r.error}); dùng hồ sơ dự án "${cfg.profile.name}" đã lưu lần trước.`);
+  } else {
+    PROFILE = r;
+    if (r.error !== 'no url/token') say(`Cảnh báo: không lấy được hồ sơ dự án (${r.error}); dùng hướng dẫn chung. Chạy "kb sync" khi gateway sẵn sàng.`);
+  }
+}
+
 const io = () => makeIo({ dry: flag('dry-run'), log: (m) => console.log(`  ${m}`) });
 
 function agentsFrom(spec, fallback) {
@@ -51,7 +76,8 @@ const needsToken = (agent, f) => agent === 'claude' || agent === 'agy' || (agent
 function ctxOf(cfg, f) {
   const c = {
     url: cfg.url, token: tokenOf(cfg), scope: 'project', dir: f.dir, kbProject: f.project, topic: f.topic,
-    share: !!f.share, noRules: !!f.noRules, centralize: !!f.centralize, blockWeb: !!f.blockWeb, tokenInConfig: !!f.tokenInConfig, noMcp: false,
+    share: !!f.share, withRules: !!f.withRules, centralize: !!f.centralize, blockWeb: !!f.blockWeb, tokenInConfig: !!f.tokenInConfig, noMcp: false,
+    profile: PROFILE.profile, profileUnknown: !!PROFILE.error,
   };
   c.skill = renderSkill(fs.readFileSync(path.join(here, 'skills/kb-research/SKILL.md'), 'utf8'), c);
   return c;
@@ -89,7 +115,7 @@ const usage = () =>
     [
       'kb: chọn thư mục dự án nào dùng orchestrator',
       '  init   --url <https://host/mcp> [--token <t>] [--agent claude,codex,agy|auto] [--no-save-token]',
-      '  add    <thư mục> [--project <tên>] [--topic "<phạm vi>"] [--agent a,b] [--share] [--no-rules] [--centralize] [--block-web] [--token-in-config] [--dry-run]',
+      '  add    <thư mục> [--project <tên>] [--topic "<phạm vi>"] [--agent a,b] [--with-rules] [--no-rules] [--share] [--centralize] [--block-web] [--token-in-config] [--dry-run]',
       '  list   [--json]',
       '  doctor',
       '  sync   [--dry-run]',
@@ -107,6 +133,7 @@ switch (cmd) {
     } catch {
       die(`URL không hợp lệ: ${url}`);
     }
+    if (cfg.url && cfg.url !== url) delete cfg.profile; // a different orchestrator: its profile is not ours
     cfg.url = url;
     const t = opt('token', process.env.KB_TOKEN);
     if (t && !flag('no-save-token')) cfg.token = t;
@@ -125,6 +152,7 @@ switch (cmd) {
     const dir = canonical(d.replace(/^~(?=$|\/)/, process.env.HOME ?? ''));
     if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) die(`không phải thư mục tồn tại: ${dir}`);
     if (dir === canonical(process.env.HOME ?? '/') || dir === path.parse(dir).root) die('Từ chối đăng ký thư mục home hoặc thư mục gốc: kb sẽ có mặt ở gần như mọi nơi. Chọn thư mục của một dự án cụ thể.');
+    await loadProfile(cfg);
     const prev = findFolder(cfg, dir);
     const f = {
       dir,
@@ -132,7 +160,8 @@ switch (cmd) {
       topic: opt('topic', prev?.topic),
       agents: [],
       share: flag('share') || !!prev?.share,
-      noRules: flag('no-rules') || !!prev?.noRules,
+      // lean by default: only the MCP connection + permissions. --with-rules also writes the skill and a rules block; --no-rules goes back to lean
+      withRules: flag('no-rules') ? false : flag('with-rules') || !!prev?.withRules,
       centralize: flag('centralize') || !!prev?.centralize,
       blockWeb: flag('block-web') || !!prev?.blockWeb,
       tokenInConfig: flag('token-in-config') || !!prev?.tokenInConfig,
@@ -167,7 +196,7 @@ switch (cmd) {
     }
     for (const f of cfg.folders) {
       console.log(`${fs.existsSync(f.dir) ? '✓' : '✗ (không còn tồn tại)'} ${f.dir}`);
-      console.log(`    agent: ${f.agents.join(', ') || '-'}  ·  project: ${f.project ?? '(không gắn project)'}${f.share ? '  ·  chia sẻ qua git' : ''}`);
+      console.log(`    agent: ${f.agents.join(', ') || '-'}  ·  project: ${f.project ?? '(không gắn project)'}${f.withRules ? '  ·  có skill/quy tắc' : ''}${f.share ? '  ·  chia sẻ qua git' : ''}`);
       console.log(`    phạm vi: ${scopeText({ topic: f.topic, kbProject: f.project })}`);
     }
     console.log(`\nGateway: ${cfg.url || '(chưa cấu hình)'}`);
@@ -192,6 +221,10 @@ switch (cmd) {
     } catch (e) {
       line(false, `gateway ${base.origin} không kết nối được (${e.cause?.code ?? e.message})`);
     }
+    await loadProfile(cfg, { quiet: true });
+    if (PROFILE.profile) line(true, `hồ sơ dự án: "${PROFILE.profile.name}"`);
+    else if (PROFILE.error && PROFILE.error !== 'no url/token') line(false, `không lấy được hồ sơ dự án (${PROFILE.error})`);
+    else if (!PROFILE.error) console.log('- orchestrator chưa khai báo hồ sơ dự án (dashboard, tab Project): worker nhận hướng dẫn chung');
     const token = tokenOf(cfg);
     const projects = [...new Set(cfg.folders.map((f) => f.project ?? ''))];
     for (const p of projects.length ? projects : ['']) {
@@ -219,7 +252,7 @@ switch (cmd) {
       if (!fs.existsSync(f.dir)) continue;
       for (const a of f.agents) {
         line(hasBin(a), `${a}: có trên PATH`);
-        for (const r of verifyInstall(a, { ...f, dir: f.dir })) line(r.ok, `${a}: ${r.msg}`);
+        for (const r of verifyInstall(a, ctxOf(cfg, f))) line(r.ok, `${a}: ${r.msg}`);
       }
     }
     console.log(bad ? `\n${bad} vấn đề. Thử: node worker-kit/kb.mjs sync` : '\nTất cả ổn.');
@@ -229,6 +262,7 @@ switch (cmd) {
 
   case 'sync': {
     const cfg = requireConfig();
+    await loadProfile(cfg);
     let failed = 0;
     for (const f of cfg.folders) {
       if (!fs.existsSync(f.dir)) {
@@ -239,6 +273,7 @@ switch (cmd) {
       const ok = applyFolder(cfg, f, f.agents);
       failed += f.agents.length - ok.length;
     }
+    if (!flag('dry-run')) saveConfig(cfg);
     console.log(flag('dry-run') ? '\nDry run: chưa ghi gì.' : failed ? `\n${failed} mục lỗi.` : `\nĐã áp dụng lại cho ${cfg.folders.length} thư mục.`);
     process.exit(failed ? 1 : 0);
     break;

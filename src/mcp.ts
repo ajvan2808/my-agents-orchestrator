@@ -1,6 +1,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import type { Worker } from './config';
+import { type Profile, USAGE, guidelineOf, scopeOf } from './profile';
 import type { AskResult, Service } from './service';
 
 export function formatAsk(r: AskResult): string {
@@ -32,15 +33,19 @@ export function formatAsk(r: AskResult): string {
  * boundProject: set when the client connected to /mcp?project=<name>. The connection then only sees that project's
  * knowledge (plus shared) and everything it writes belongs to that project, whatever the tool arguments say.
  */
-export function buildMcp(svc: Service, worker: Worker, boundProject?: string): McpServer {
-  const s = new McpServer({ name: 'kb', version: '0.2.0' });
+export function buildMcp(svc: Service, worker: Worker, boundProject?: string, profile: Profile | null = null): McpServer {
+  // `instructions` travels in the MCP handshake: Claude Code adds it to the system prompt, other clients show it to the model too,
+  // so the scope guideline reaches every agent without any file being installed and changes take effect on the next connection.
+  const s = new McpServer({ name: 'kb', version: '0.2.0' }, profile ? { instructions: `${guidelineOf(profile)}\n\n${USAGE}` } : undefined);
   const text = (t: string) => ({ content: [{ type: 'text' as const, text: t }] });
   const priv = boundProject && boundProject !== 'shared' ? boundProject : undefined;
   const who: Worker = boundProject ? { name: worker.name, projects: priv ? [priv] : [] } : worker;
   const pick = (arg?: string) => (boundProject ? priv : arg);
-  const scope = boundProject
-    ? `Kho tri thức của DỰ ÁN "${boundProject}". Chỉ dùng cho câu hỏi thuộc dự án này (kiến trúc, quy ước, API/tài liệu nội bộ, quyết định, lịch sử). KHÔNG dùng cho câu hỏi chung không liên quan tới dự án.`
-    : 'Kho tri thức dùng chung của team. Chỉ dùng cho câu hỏi về tri thức nội bộ (kiến trúc, quy ước, tài liệu nội bộ, quyết định). KHÔNG dùng cho câu hỏi lập trình chung không liên quan.';
+  const scope = profile
+    ? `Kho tri thức của ${scopeOf(profile)}. Chỉ dùng khi câu hỏi hoặc việc thuộc dự án này; KHÔNG dùng cho câu hỏi chung hoặc dự án khác.`
+    : boundProject
+      ? `Kho tri thức của DỰ ÁN "${boundProject}". Chỉ dùng cho câu hỏi thuộc dự án này (kiến trúc, quy ước, API/tài liệu nội bộ, quyết định, lịch sử). KHÔNG dùng cho câu hỏi chung không liên quan tới dự án.`
+      : 'Kho tri thức dùng chung của team. Chỉ dùng cho câu hỏi về tri thức nội bộ (kiến trúc, quy ước, tài liệu nội bộ, quyết định). KHÔNG dùng cho câu hỏi lập trình chung không liên quan.';
 
   s.registerTool(
     'ask',

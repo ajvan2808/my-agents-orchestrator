@@ -35,7 +35,7 @@ describe('probe responder (worker-kit) against a live gateway', () => {
   it('answers probes, replies no_knowledge when it has none, and honours the daily token cap', async () => {
     const runner = new MockRunner((req) => (req.purpose === 'synth-s3' ? synthReply({ l0: 'Dịch vụ dùng cổng 4100 theo ghi chú của bob.', citations: [{ ref: 'P1' }] }) : synthReply({ sufficient: false, l0: '' })));
     const env = await testApp({ runner });
-    env.app.kb.settings.setMany({ s4_enabled: false, probe_wait_ms: 8000 });
+    env.app.kb.settings.setMany({ s4_enabled: false, probe_wait_ms: 25000 });
     const srv = await listen(env.app);
     const dir = path.join(env.tmp, 'notes');
     fs.mkdirSync(dir);
@@ -44,7 +44,7 @@ describe('probe responder (worker-kit) against a live gateway', () => {
     try {
       // --- A: normal operation
       child = startResponder(srv.base, dir, state, 1000);
-      await until(() => env.app.kb.lastPoll.has('bob'), 5000);
+      await until(() => env.app.kb.lastPoll.has('bob'), 20000);
 
       const known = await env.app.service.ask({ question: 'Dịch vụ thanh toán nghe ở cổng nào' }, alice);
       assert.equal(known.tier, 'S3');
@@ -65,7 +65,7 @@ describe('probe responder (worker-kit) against a live gateway', () => {
       fs.writeFileSync(path.join(state, usage), JSON.stringify({ tokens: 99999 }));
       child = startResponder(srv.base, dir, state, 100);
       await sleep0(300);
-      await until(() => env.app.kb.lastPoll.has('bob'), 5000);
+      await until(() => env.app.kb.lastPoll.has('bob'), 20000);
       const capped = await env.app.service.ask({ question: 'Một câu hỏi khác mà bob có thể trả lời được' }, alice);
       assert.equal(capped.status, 'miss', 'over the cap: no answer from bob');
       const last = env.app.kb.db.prepare('SELECT worker, no_knowledge, text FROM probe_answers ORDER BY id DESC LIMIT 1').get() as Row;

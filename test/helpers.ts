@@ -49,6 +49,7 @@ export async function testApp(o: { runner?: MockRunner; admin?: string; tokens?:
   const runner = o.runner ?? new MockRunner();
   const app = createApp(cfg, { runner });
   await app.start();
+  app.kb.settings.setMany({ agent_search: false }); // tests exercise the retrieval ladder; agent search has its own tests
   return { app, runner, tmp, root, cfgTokens: tokens, cleanup: () => fs.rmSync(tmp, { recursive: true, force: true }) };
 }
 

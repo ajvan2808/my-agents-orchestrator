@@ -85,7 +85,7 @@ export class Service {
     const depth = Math.min(Math.max(input.depth ?? 0, 0), 2);
     const maxTokens = input.max_tokens ?? 400;
 
-    const hit = await lookup(kb, input.question, w.projects);
+    const hit = await lookup(kb, input.question, w.projects, kb.settings.get('t1_direct') || !kb.settings.get('agent_search'));
     if (hit) {
       const answer = clip(levelText(hit.card, depth), maxTokens);
       const tokens = approxTokens(answer);

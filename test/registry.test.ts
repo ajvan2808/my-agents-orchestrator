@@ -17,7 +17,7 @@ interface Box {
   other: string;
   log: string;
   logLines(): string[];
-  kb(args: string[], o?: { fakes?: string[]; env?: Record<string, string> }): Promise<{ status: number | null; out: string }>;
+  kb(args: string[], o?: { fakes?: string[]; env?: Record<string, string>; lean?: boolean }): Promise<{ status: number | null; out: string }>;
   cleanup(): void;
 }
 
@@ -40,6 +40,8 @@ function box(): Box {
     root, home, kbHome, proj, other, log,
     logLines: () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').filter(Boolean) : []),
     kb(args, o = {}) {
+      // `add` opts into the skill/rules files (the tests below check them); `lean: true` runs the real default
+      if (args[0] === 'add' && !o.lean && !args.includes('--no-rules')) args = [...args, '--with-rules'];
       const PATH = [...(o.fakes ?? []).map((n) => fakeDirs[n]), '/usr/bin', '/bin'].join(':');
       return new Promise((resolve) => {
         const c = spawn(process.execPath, ['worker-kit/kb.mjs', ...args], { env: { PATH, HOME: home, KB_WORKER_HOME: kbHome, FAKE_LOG: log, ...o.env } });
@@ -350,6 +352,49 @@ describe('kb doctor / sync against a live gateway', () => {
       assert.equal(r.status, 1);
       assert.match(r.out, /✗ gateway[^\n]*không kết nối được/);
     } finally {
+      b.cleanup();
+    }
+  });
+});
+
+describe('kb add: lean by default, skill and rules only on request', () => {
+  it('the default installs the connection only; list/doctor reflect it; --with-rules persists across sync; --no-rules returns to lean', async () => {
+    const env = await testApp({ tokens: 'alice:tok-alice', runner: new MockRunner(() => synthReply({ sufficient: false, l0: '' })) });
+    const srv = await listen(env.app);
+    const b = box();
+    try {
+      gitInit(b.proj);
+      fs.writeFileSync(path.join(b.proj, 'AGENTS.md'), '# Team rules\n');
+      await b.kb(['init', '--url', `${srv.base}/mcp`, '--token', 'tok-alice']);
+      const fakes = ['claude', 'codex', 'agy'];
+      { const r = await b.kb(['add', b.proj, '--agent', 'claude,codex,agy'], { fakes, lean: true }); assert.equal(r.status, 0, r.out); }
+      assert.equal(read(path.join(b.proj, 'AGENTS.md')), '# Team rules\n', 'the team’s file is untouched');
+      assert.ok(!fs.existsSync(path.join(b.proj, '.claude/skills')) && !fs.existsSync(path.join(b.proj, 'CLAUDE.local.md')) && !fs.existsSync(path.join(b.proj, '.agents/skills')));
+      assert.equal(cfgOf(b).folders[0].withRules, false);
+      assert.doesNotMatch((await b.kb(['list'])).out, /skill\/quy tắc/);
+      const doc = await b.kb(['doctor'], { fakes });
+      assert.equal(doc.status, 0, doc.out);
+      assert.doesNotMatch(doc.out, /skill|quy tắc/, 'lean mode does not look for files it never writes');
+
+      { const r = await b.kb(['add', b.proj, '--agent', 'claude,codex,agy', '--with-rules'], { fakes, lean: true }); assert.equal(r.status, 0, r.out); }
+      assert.equal(cfgOf(b).folders[0].withRules, true);
+      assert.match((await b.kb(['list'])).out, /có skill\/quy tắc/);
+      assert.ok(fs.existsSync(path.join(b.proj, '.claude/skills/kb-research/SKILL.md')));
+      { const r = await b.kb(['sync'], { fakes }); assert.equal(r.status, 0, r.out); }
+      assert.ok(fs.existsSync(path.join(b.proj, '.claude/skills/kb-research/SKILL.md')), 'sync keeps the chosen mode');
+      const withRules = await b.kb(['doctor'], { fakes });
+      assert.equal(withRules.status, 0, withRules.out);
+      assert.match(withRules.out, /✓ claude: skill/);
+
+      { const r = await b.kb(['add', b.proj, '--agent', 'claude,codex,agy', '--no-rules'], { fakes, lean: true }); assert.equal(r.status, 0, r.out); }
+      assert.equal(cfgOf(b).folders[0].withRules, false);
+      assert.ok(!fs.existsSync(path.join(b.proj, '.claude/skills')) && !fs.existsSync(path.join(b.proj, '.agents/skills')));
+      assert.equal(read(path.join(b.proj, 'AGENTS.md')), '# Team rules\n');
+      { const r = await b.kb(['sync'], { fakes }); assert.equal(r.status, 0, r.out); }
+      assert.ok(!fs.existsSync(path.join(b.proj, '.claude/skills')), 'sync does not bring the files back');
+    } finally {
+      await srv.close();
+      env.cleanup();
       b.cleanup();
     }
   });

@@ -9,6 +9,8 @@ export interface LlmRequest {
   model?: string;
   timeoutMs?: number;
   cwd?: string;
+  /** Extra directories the tools may read (only meaningful with tools). */
+  addDirs?: string[];
 }
 
 export interface LlmResponse {
@@ -48,6 +50,8 @@ export class ClaudeCliRunner implements Runner {
 
   run(req: LlmRequest): Promise<LlmResponse> {
     const args = ['-p', '--output-format', 'json', '--no-session-persistence', '--tools', (req.tools ?? []).join(',')];
+    if (req.tools?.length) args.push('--allowedTools', req.tools.join(','));
+    if (req.addDirs?.length) args.push('--add-dir', ...req.addDirs);
     if (req.model) args.push('--model', req.model);
     if (this.lean) args.push('--strict-mcp-config', '--setting-sources', '', '--disable-slash-commands');
     if (req.system) args.push(this.lean ? '--system-prompt' : '--append-system-prompt', req.system);

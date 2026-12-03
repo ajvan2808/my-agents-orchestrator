@@ -5,11 +5,13 @@ import path from 'node:path';
 import type { Card } from './cards';
 import { curateInbox, inboxFiles } from './curate';
 import type { Row } from './db';
-import { HttpError, bearer, readJson, send } from './http-util';
+import { HttpError, bearer, readJson, readRaw, send } from './http-util';
+import { MAX_UPLOAD_BYTES, deleteUpload, ingestUpload, listUploads, saveUpload } from './uploads';
 import { hashToken } from './config';
 import type { Kb } from './kb';
 import { toCard } from './retrieve';
 import { publishedUrls } from './network';
+import { clearProfile, getProfile, profileDto, setProfile } from './profile';
 import type { Service } from './service';
 import { deleteSource, getSource, listSources, syncSource, upsertSource } from './sources';
 
@@ -65,10 +67,46 @@ export async function handleAdmin(kb: Kb, svc: Service, req: http.IncomingMessag
   const parts = url.pathname.replace(/^\/admin\/api\/?/, '').split('/').filter(Boolean).map(decodeURIComponent);
   const [area, id, action] = parts;
   const m = req.method ?? 'GET';
-  const body = m === 'POST' || m === 'PUT' ? ((await readJson(req)) as Record<string, unknown> | undefined) ?? {} : {};
+  const rawBody = area === 'uploads' && m === 'PUT'; // file bytes, not JSON
+  const body = !rawBody && (m === 'POST' || m === 'PUT') ? ((await readJson(req)) as Record<string, unknown> | undefined) ?? {} : {};
   const q = url.searchParams;
 
   switch (area) {
+    case 'profile':
+      if (m === 'GET') return send(res, 200, profileDto(getProfile(kb)));
+      if (m === 'PUT') {
+        try {
+          return send(res, 200, profileDto(setProfile(kb, body)));
+        } catch (e) {
+          throw new HttpError(400, (e as Error).message);
+        }
+      }
+      if (m === 'DELETE') {
+        clearProfile(kb);
+        return send(res, 200, { ok: true });
+      }
+      break;
+
+    case 'uploads':
+      if (!id && m === 'GET') return send(res, 200, listUploads(kb));
+      try {
+        if (!id && m === 'PUT') {
+          const data = await readRaw(req, MAX_UPLOAD_BYTES);
+          const row = await saveUpload(kb, q.get('name') ?? '', data, q.get('project') ?? 'shared');
+          void ingestUpload(kb, row.id).catch(() => undefined); // the agent reads it in the background
+          return send(res, 201, row);
+        }
+        if (id && action === 'ingest' && m === 'POST') {
+          void ingestUpload(kb, id).catch(() => undefined);
+          return send(res, 202, { started: true });
+        }
+        if (id && m === 'DELETE') return (await deleteUpload(kb, id)) ? send(res, 200, { ok: true }) : send(res, 404, { error: 'not found' });
+      } catch (e) {
+        if (e instanceof HttpError) throw e;
+        throw new HttpError(400, (e as Error).message);
+      }
+      break;
+
     case 'network':
       return send(res, 200, { host: kb.cfg.host, port: kb.cfg.port, tls: !!(kb.cfg.tlsCert && kb.cfg.tlsKey), urls: publishedUrls(kb.cfg) });
 

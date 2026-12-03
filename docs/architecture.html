@@ -1,387 +1,180 @@
 <!DOCTYPE html>
-<html lang="vi">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Agent Orchestrator – Knowledge Brain Architecture</title>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Agent Orchestrator – Kiến trúc</title>
 <style>
-  :root{--bg:#0f1420;--panel:#171e2e;--line:#2a3550;--txt:#e6ebf5;--mut:#9aa6bf}
-  *{box-sizing:border-box}
-  body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.6 -apple-system,Segoe UI,Roboto,sans-serif}
-  .wrap{max-width:1240px;margin:auto;padding:32px 20px 80px}
-  h1{font-size:28px;margin:0 0 4px} h2{font-size:21px;margin:44px 0 12px;border-bottom:1px solid var(--line);padding-bottom:6px}
-  p.sub{color:var(--mut);margin:0 0 20px}
-  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
-  .grid{display:grid;gap:14px} .g2{grid-template-columns:repeat(2,1fr)} .g3{grid-template-columns:repeat(3,1fr)}
-  @media(max-width:860px){.g2,.g3{grid-template-columns:1fr}}
-  table{width:100%;border-collapse:collapse;font-size:14px}
-  th,td{border:1px solid var(--line);padding:7px 10px;text-align:left;vertical-align:top}
-  th{background:#1d2740}
-  code,pre{font-family:ui-monospace,Menlo,monospace;font-size:13px}
-  pre{background:#0b101b;border:1px solid var(--line);border-radius:8px;padding:12px;overflow:auto}
-  code{background:#0b101b;padding:1px 5px;border-radius:4px}
-  .map{background:#0b101b;border:1px solid var(--line);border-radius:12px;padding:8px;overflow:auto}
-  svg text{font-family:-apple-system,Segoe UI,Roboto,sans-serif;fill:var(--txt)}
-  svg .t{font-size:14px;font-weight:600} svg .s{font-size:11.5px;fill:var(--mut)} svg .z{font-size:12px;font-weight:700;letter-spacing:.08em}
-  svg .lbl{font-size:11px;fill:#cdd6ea}
-  .legend span{margin-right:14px;font-size:13px;color:var(--mut)}
-  .dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:middle}
-  .yes{border-left:4px solid #34d399} .no{border-left:4px solid #f472b6}
-</style>
-</head>
-<body>
-<div class="wrap">
-<h1>Agent Orchestrator – Knowledge Brain</h1>
-<p class="sub">Mỗi người vận hành một agent worker trên laptop và tự giao việc cho nó. Orchestrator là <b>một agent Claude chạy trên máy trung tâm</b>, có quyền truy cập trực tiếp dữ liệu tri thức của hệ thống, đưa lên context chuẩn cho worker và nhận biết prompt trùng với việc đã làm. Không tự dựng pipeline LLM riêng.<br><b>Mục tiêu chính: giảm token worker tiêu tốn khi research.</b> Research được giao tập trung cho orchestrator (làm một lần, lưu thành card nén); worker chỉ gọi <code>ask()</code> và nhận câu trả lời gọn. Chi tiết cách lưu trữ knowledge base tối ưu chi phí/tốc độ: <a href="knowledge-base.html" style="color:#4f8cff">knowledge-base.html</a>.</p>
+:root{--bg:#0f1420;--panel:#171e2e;--line:#2a3550;--txt:#e6ebf5;--mut:#9aa6bf}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.6 -apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:1180px;margin:auto;padding:32px 20px 80px}
+h1{font-size:28px;margin:0 0 4px} h2{font-size:21px;margin:44px 0 12px;border-bottom:1px solid var(--line);padding-bottom:6px}
+p.sub{color:var(--mut);margin:0 0 20px} a{color:#4f8cff}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+.grid{display:grid;gap:14px} .g2{grid-template-columns:repeat(2,1fr)} .g3{grid-template-columns:repeat(3,1fr)}
+@media(max-width:860px){.g2,.g3{grid-template-columns:1fr}}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{border:1px solid var(--line);padding:7px 10px;text-align:left;vertical-align:top}
+th{background:#1d2740}
+code,pre{font-family:ui-monospace,Menlo,monospace;font-size:13px}
+pre{background:#0b101b;border:1px solid var(--line);border-radius:8px;padding:12px;overflow:auto}
+code{background:#0b101b;padding:1px 5px;border-radius:4px}
+.map{background:#0b101b;border:1px solid var(--line);border-radius:12px;padding:8px;overflow:auto}
+svg text{font-family:-apple-system,Segoe UI,Roboto,sans-serif;fill:var(--txt)}
+svg .t{font-size:14px;font-weight:600} svg .s{font-size:11.5px;fill:var(--mut)} svg .z{font-size:12px;font-weight:700;letter-spacing:.08em}
+svg .lbl{font-size:11px;fill:#cdd6ea}
+.legend span{margin-right:14px;font-size:13px;color:var(--mut)}
+.dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:middle}
+.yes{border-left:4px solid #34d399} .no{border-left:4px solid #f472b6} .warn{border-left:4px solid #f59e0b}
+nav{margin:0 0 18px;font-size:14px} nav a{margin-right:14px}
+</style></head><body><div class="wrap">
+<nav><a href="design.html">Tổng quan</a><a href="architecture.html">Kiến trúc</a><a href="knowledge-base.html">Kho tri thức</a></nav>
+<h1>Kiến trúc hệ thống</h1>
+<p class="sub">Bản đã hiện thực, cập nhật 2026-12-03. Một orchestrator giữ tri thức của <b>một dự án</b>; worker (Claude Code, Codex, Antigravity) hỏi nó thay vì tự research.</p>
 
-<h2>1. Vai trò của Orchestrator</h2>
-<div class="grid g2">
-  <div class="card yes"><b>Orchestrator làm</b>
-    <ul>
-      <li><b>Context provider:</b> nhận prompt của worker → đọc dữ liệu hệ thống → trả context pack chuẩn, vừa đủ.</li>
-      <li><b>Duplicate detector:</b> so prompt với lịch sử prompt và kết quả đã có → <code>REUSE</code> / <code>SIMILAR</code> / <code>NEW</code>.</li>
-      <li><b>Knowledge curator:</b> nhận kết quả worker nộp lên, khử trùng, tóm tắt, liên kết, đánh dấu cũ, cập nhật kho.</li>
-    </ul></div>
-  <div class="card no"><b>Orchestrator KHÔNG làm</b>
-    <ul>
-      <li>Không phân rã / giao / lập lịch task.</li>
-      <li>Không theo dõi ai đang làm gì (không activity board, không presence, không cảnh báo chồng chéo theo thời gian thực).</li>
-      <li>Không điều khiển worker; chỉ tư vấn qua context.</li>
-      <li>Không tự xây LLM pipeline (composer/judge/embedding service riêng): dùng chính năng lực của agent Claude + tool.</li>
-    </ul></div>
-</div>
-<p>Phát hiện trùng ở đây nghĩa là <b>trùng với thứ đã có trong kho</b> (prompt trước, kết quả trước), không phải trùng với việc người khác đang chạy lúc này.</p>
-
-<h2>2. Nguyên tắc</h2>
-<div class="grid g2">
-  <div class="card"><b>Orchestrator = Claude agent + quyền truy cập dữ liệu.</b> Chạy bằng Claude Agent SDK / Claude Code headless; tool là đọc file, grep, query index, ghi vào kho. Logic "hiểu" nằm ở agent, không ở code tự viết.</div>
-  <div class="card"><b>Dữ liệu ở dạng agent đọc được.</b> Kho tri thức ưu tiên markdown/file có cấu trúc thư mục + index tìm kiếm; agent duyệt như duyệt codebase.</div>
-  <div class="card"><b>Worker tự chủ, nhận context rồi làm.</b> Worker chỉ cần hook gọi <code>get_context</code> đầu việc và <code>publish_result</code> cuối việc.</div>
-  <div class="card"><b>Outbound + đơn giản.</b> Laptop gọi ra trung tâm qua Tailscale; không có daemon heartbeat. Mất mạng thì agent vẫn chạy, chỉ thiếu context.</div>
-</div>
-
-<h2>3. Bản đồ kiến trúc tổng thể</h2>
-<div class="legend">
-  <span><i class="dot" style="background:#4f8cff"></i>Orchestrator</span>
-  <span><i class="dot" style="background:#34d399"></i>Worker</span>
-  <span><i class="dot" style="background:#f59e0b"></i>Kho tri thức</span>
-  <span><i class="dot" style="background:#c084fc"></i>Gateway / giao tiếp</span>
-  <span><i class="dot" style="background:#f472b6"></i>Người dùng</span>
-</div>
+<h2>1. Bản đồ tổng thể</h2>
+<div class="legend"><span><i class="dot" style="background:#4f8cff"></i>Gateway / Orchestrator</span><span><i class="dot" style="background:#34d399"></i>Worker</span><span><i class="dot" style="background:#f59e0b"></i>Kho tri thức</span><span><i class="dot" style="background:#c084fc"></i>Nguồn ngoài</span><span><i class="dot" style="background:#f472b6"></i>Quản trị</span></div>
 <div class="map">
-<svg viewBox="0 0 1200 780" width="100%" role="img" aria-label="Architecture map">
-  <defs>
-    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#8fa3d6"/></marker>
-    <marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#34d399"/></marker>
-    <marker id="o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#f59e0b"/></marker>
-  </defs>
-  <rect x="8" y="8" width="1184" height="764" rx="18" fill="none" stroke="#4f8cff" stroke-dasharray="8 6" opacity=".5"/>
-  <text x="24" y="30" class="z" style="fill:#4f8cff">TAILSCALE / WIREGUARD MESH (private network)</text>
+<svg viewBox="0 0 1160 640" width="100%" role="img" aria-label="Architecture map">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#8fa3d6"/></marker></defs>
+<rect x="10" y="10" width="330" height="620" rx="14" fill="#10281f" stroke="#34d399"/>
+<text x="26" y="34" class="z" style="fill:#34d399">MÁY WORKER (nhiều máy)</text>
+<rect x="30" y="52" width="290" height="150" rx="10" fill="#173a2c" stroke="#34d399"/>
+<text x="44" y="76" class="t">Thư mục dự án (đã kb add)</text>
+<text x="44" y="98" class="s">Claude Code · Codex · agy chạy trong thư mục</text>
+<text x="44" y="118" class="s">.claude/settings.local.json · .codex/config.toml</text>
+<text x="44" y="138" class="s">.agents/mcp_config.json · .agents/rules/kb.md (agy)</text>
+<text x="44" y="158" class="s">file cá nhân, giấu khỏi git (.git/info/exclude)</text>
+<text x="44" y="184" class="s">thư mục khác: không có kb</text>
+<rect x="30" y="220" width="290" height="110" rx="10" fill="#173a2c" stroke="#34d399"/>
+<text x="44" y="244" class="t">worker-kit: kb.mjs</text>
+<text x="44" y="266" class="s">init / add / list / doctor / sync / remove</text>
+<text x="44" y="286" class="s">~/.kb-worker/config.json (chmod 600)</text>
+<text x="44" y="306" class="s">tự cài MCP + quyền cho từng agent</text>
+<rect x="30" y="348" width="290" height="100" rx="10" fill="#173a2c" stroke="#34d399"/>
+<text x="44" y="372" class="t">probe-responder (tuỳ chọn)</text>
+<text x="44" y="394" class="s">agent trên laptop trả lời câu hỏi S3</text>
+<text x="44" y="414" class="s">long-poll outbound, trần token/ngày</text>
+<rect x="30" y="466" width="290" height="140" rx="10" fill="#173a2c" stroke="#34d399"/>
+<text x="44" y="490" class="t">Agent nhận hướng dẫn qua</text>
+<text x="44" y="512" class="s">• MCP instructions + mô tả tool ask (hồ sơ dự án)</text>
+<text x="44" y="532" class="s">• agy: file quy tắc always_on</text>
+<text x="44" y="552" class="s">• --with-rules: skill + CLAUDE.local.md/AGENTS.md</text>
+<text x="44" y="580" class="s">chỉ hỏi kho khi việc thuộc dự án</text>
 
-  <!-- LAPTOPS -->
-  <rect x="24" y="50" width="300" height="710" rx="14" fill="#10281f" stroke="#34d399"/>
-  <text x="40" y="76" class="z" style="fill:#34d399">LAPTOPS (mỗi người 1 worker)</text>
+<rect x="400" y="10" width="440" height="620" rx="14" fill="#10203d" stroke="#4f8cff"/>
+<text x="416" y="34" class="z" style="fill:#4f8cff">MÁY TRUNG TÂM — GATEWAY :8787</text>
+<rect x="420" y="52" width="400" height="92" rx="10" fill="#17305c" stroke="#4f8cff"/>
+<text x="434" y="76" class="t">HTTP (0.0.0.0, TLS tuỳ chọn)</text>
+<text x="434" y="98" class="s">/mcp (Streamable HTTP, stateless) · /profile · /probe/*</text>
+<text x="434" y="118" class="s">token worker là cổng duy nhất · đường lạ → 404</text>
+<text x="434" y="136" class="s">/admin + dashboard: chỉ loopback, token admin</text>
+<rect x="420" y="160" width="400" height="140" rx="10" fill="#17305c" stroke="#4f8cff"/>
+<text x="434" y="184" class="t">Điều phối hỏi–đáp (ask)</text>
+<text x="434" y="206" class="s">T0 trùng nguyên văn (0 token) · single-flight</text>
+<text x="434" y="226" class="s">Router LLM nhẹ: direct / compose / partial / none</text>
+<text x="434" y="246" class="s">Agent đọc+grep card &amp; nguồn (trích dẫn kiểm chứng)</text>
+<text x="434" y="266" class="s">pending + await_answer khi cần chờ</text>
+<text x="434" y="286" class="s">hồ sơ dự án → MCP instructions</text>
+<rect x="420" y="316" width="400" height="120" rx="10" fill="#17305c" stroke="#4f8cff"/>
+<text x="434" y="340" class="t">Hàng đợi LLM + curate</text>
+<text x="434" y="362" class="s">claude -p tối giản (~8k token/lần), circuit breaker</text>
+<text x="434" y="382" class="s">inbox → curate theo lô: LLM quyết định, code ghi</text>
+<text x="434" y="402" class="s">lọc secret trước khi ghi card</text>
+<text x="434" y="422" class="s">trần ngân sách S3/S4, TTL theo độ biến động</text>
+<rect x="420" y="452" width="400" height="160" rx="10" fill="#3a2a0c" stroke="#f59e0b"/>
+<text x="434" y="476" class="t" style="fill:#f59e0b">Kho tri thức</text>
+<text x="434" y="498" class="s">cards/*.md (nguồn sự thật): L0–L3, nguồn, supersede</text>
+<text x="434" y="518" class="s">index.db SQLite: FTS5 cards + chunks, vector (hash),</text>
+<text x="434" y="536" class="s">log, probes, settings, hồ sơ (dựng lại được từ markdown)</text>
+<text x="434" y="560" class="s">inbox/ (kết quả worker chờ curate)</text>
+<text x="434" y="580" class="s">mirror nguồn S2 + chunk index (hash file → stale)</text>
 
-  <rect x="44" y="96" width="260" height="200" rx="10" fill="#0e1a2b" stroke="#34d399"/>
-  <text x="58" y="120" class="t">Laptop A</text>
-  <rect x="60" y="132" width="228" height="42" rx="8" fill="#3a1a2e" stroke="#f472b6"/>
-  <text x="72" y="150" class="t">Người dùng A</text><text x="72" y="166" class="s">gõ prompt cho agent</text>
-  <rect x="60" y="186" width="228" height="96" rx="8" fill="#14352a" stroke="#34d399"/>
-  <text x="72" y="206" class="t">Worker agent (Claude Code…)</text>
-  <text x="72" y="226" class="s">hook đầu việc: get_context(prompt)</text>
-  <text x="72" y="244" class="s">hook cuối việc: publish_result(...)</text>
-  <text x="72" y="262" class="s">MCP client: search_knowledge</text>
-  <path d="M174 174V186" stroke="#f472b6" marker-end="url(#a)"/>
+<rect x="900" y="10" width="250" height="250" rx="14" fill="#2b1a3d" stroke="#c084fc"/>
+<text x="916" y="34" class="z" style="fill:#c084fc">NGUỒN NGOÀI</text>
+<text x="916" y="62" class="s">repo git / thư mục / tài liệu</text>
+<text x="916" y="84" class="s">website (cache, hash)</text>
+<text x="916" y="106" class="s">api.anthropic.com (claude CLI)</text>
+<text x="916" y="128" class="s">cấu hình ở dashboard → Sources</text>
+<text x="916" y="170" class="s">proxy công ty chỉ ảnh hưởng</text>
+<text x="916" y="190" class="s">đường ra của máy trung tâm</text>
+<rect x="900" y="290" width="250" height="150" rx="14" fill="#3d1a2b" stroke="#f472b6"/>
+<text x="916" y="314" class="z" style="fill:#f472b6">QUẢN TRỊ (cùng máy)</text>
+<text x="916" y="340" class="s">Dashboard: Overview · Project · Tài liệu</text>
+<text x="916" y="360" class="s">(upload mọi file) · Cards · Sources</text>
+<text x="916" y="380" class="s">Settings · Workers · Requests · Inbox</text>
+<text x="916" y="408" class="s">tab Project = hồ sơ dự án</text>
 
-  <rect x="44" y="316" width="260" height="200" rx="10" fill="#0e1a2b" stroke="#34d399"/>
-  <text x="58" y="340" class="t">Laptop B</text>
-  <rect x="60" y="352" width="228" height="42" rx="8" fill="#3a1a2e" stroke="#f472b6"/>
-  <text x="72" y="370" class="t">Người dùng B</text><text x="72" y="386" class="s">gõ prompt cho agent</text>
-  <rect x="60" y="406" width="228" height="96" rx="8" fill="#14352a" stroke="#34d399"/>
-  <text x="72" y="426" class="t">Worker agent</text>
-  <text x="72" y="446" class="s">hook + MCP client (như A)</text>
-  <path d="M174 394V406" stroke="#f472b6" marker-end="url(#a)"/>
+<path d="M320 120 L420 100" stroke="#8fa3d6" stroke-width="2" fill="none" marker-end="url(#a)"/>
+<text x="330" y="96" class="lbl">ask / publish</text>
+<path d="M420 236 L320 400" stroke="#8fa3d6" stroke-width="1.6" fill="none" stroke-dasharray="5 4" marker-end="url(#a)"/>
+<text x="332" y="330" class="lbl">probe (S3)</text>
+<path d="M620 300 L620 316" stroke="#8fa3d6" stroke-width="2" fill="none" marker-end="url(#a)"/>
+<path d="M620 436 L620 452" stroke="#8fa3d6" stroke-width="2" fill="none" marker-end="url(#a)"/>
+<path d="M820 230 L900 120" stroke="#8fa3d6" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<path d="M900 360 L820 100" stroke="#8fa3d6" stroke-width="1.6" fill="none" stroke-dasharray="5 4" marker-end="url(#a)"/>
+</svg></div>
 
-  <rect x="44" y="536" width="260" height="90" rx="10" fill="#0e1a2b" stroke="#34d399" stroke-dasharray="4 4"/>
-  <text x="58" y="560" class="t">Laptop N …</text>
-  <text x="58" y="580" class="s">cùng một client, độc lập nhau</text>
-  <text x="44" y="680" class="s">Kết nối do laptop khởi tạo (outbound)</text>
-  <text x="44" y="696" class="s">→ không mở cổng, vượt NAT.</text>
-
-  <!-- CENTRAL -->
-  <rect x="420" y="50" width="756" height="710" rx="14" fill="#101a33" stroke="#4f8cff"/>
-  <text x="436" y="76" class="z" style="fill:#4f8cff">MÁY TRUNG TÂM</text>
-
-  <rect x="440" y="240" width="160" height="150" rx="10" fill="#241a3d" stroke="#c084fc"/>
-  <text x="455" y="266" class="t">Gateway</text>
-  <text x="455" y="288" class="s">Auth token mỗi worker</text>
-  <text x="455" y="304" class="s">ACL theo project</text>
-  <text x="455" y="320" class="s">API / MCP endpoint</text>
-  <text x="455" y="336" class="s">Hàng đợi yêu cầu</text>
-  <text x="455" y="352" class="s">Ghi inbox khi nộp kết quả</text>
-
-  <!-- Orchestrator agent -->
-  <rect x="660" y="96" width="330" height="220" rx="10" fill="#14264d" stroke="#4f8cff" stroke-width="2"/>
-  <text x="676" y="122" class="t">Orchestrator Agent (Claude)</text>
-  <text x="676" y="142" class="s">Claude Agent SDK / Claude Code headless</text>
-  <text x="676" y="166" class="s">Tool: Read · Grep · Glob · query index · Write(kho)</text>
-  <text x="676" y="190" class="s">① get_context: tìm trong kho → verdict → context pack</text>
-  <text x="676" y="208" class="s">② curate: xử lý inbox → khử trùng, tóm tắt, liên kết</text>
-  <text x="676" y="226" class="s">③ maintain: digest, đánh dấu stale, supersede</text>
-  <text x="676" y="256" class="s">Có quyền truy cập dữ liệu hệ thống (kho tri thức)</text>
-  <text x="676" y="274" class="s">Không có activity board; không giao task</text>
-  <text x="676" y="298" class="s">Phiên làm việc: 1 yêu cầu = 1 phiên (hoặc pool)</text>
-
-  <rect x="1020" y="96" width="140" height="110" rx="10" fill="#3a1a2e" stroke="#f472b6"/>
-  <text x="1034" y="122" class="t">Dashboard</text>
-  <text x="1034" y="142" class="s">duyệt kho tri thức</text>
-  <text x="1034" y="158" class="s">xem verdict đã trả</text>
-  <text x="1034" y="174" class="s">sửa/ghim tri thức</text>
-
-  <!-- Knowledge store -->
-  <rect x="440" y="440" width="720" height="300" rx="12" fill="#2a2110" stroke="#f59e0b"/>
-  <text x="456" y="464" class="z" style="fill:#f59e0b">KHO TRI THỨC (dữ liệu hệ thống – agent đọc trực tiếp)</text>
-
-  <rect x="460" y="480" width="330" height="240" rx="10" fill="#33290f" stroke="#f59e0b"/>
-  <text x="476" y="504" class="t">Knowledge files (markdown, git)</text>
-  <text x="476" y="528" class="s">wiki/ digests theo project / chủ đề</text>
-  <text x="476" y="546" class="s">findings/ kết luận có cấu trúc (frontmatter:</text>
-  <text x="476" y="562" class="s">  nguồn, ngày, confidence, TTL, supersedes)</text>
-  <text x="476" y="580" class="s">prompts/ lịch sử prompt + verdict + kết quả</text>
-  <text x="476" y="598" class="s">INDEX.md bản đồ để agent định hướng</text>
-  <text x="476" y="630" class="s">Git cho lịch sử, audit, rollback</text>
-  <text x="476" y="648" class="s">Supersede thay vì sửa đè</text>
-
-  <rect x="820" y="480" width="320" height="76" rx="10" fill="#33290f" stroke="#f59e0b"/>
-  <text x="836" y="504" class="t">Inbox (hàng nộp kết quả thô)</text>
-  <text x="836" y="526" class="s">publish_result của worker chờ curate</text>
-
-  <rect x="820" y="570" width="320" height="76" rx="10" fill="#33290f" stroke="#f59e0b"/>
-  <text x="836" y="594" class="t">Search index (Postgres FTS / pgvector)</text>
-  <text x="836" y="616" class="s">tool cho agent; dựng lại được từ files</text>
-
-  <rect x="820" y="660" width="320" height="60" rx="10" fill="#33290f" stroke="#f59e0b"/>
-  <text x="836" y="684" class="t">Object store (artifact lớn)</text>
-  <text x="836" y="702" class="s">file/dataset/transcript, trỏ từ findings</text>
-
-  <!-- arrows -->
-  <path d="M288 235 H360 Q380 235 380 255 V290 Q380 310 400 310 H440" fill="none" stroke="#34d399" stroke-width="2" marker-end="url(#g)"/>
-  <text x="318" y="226" class="lbl">get_context / publish</text>
-  <path d="M288 450 H360 Q380 450 380 430 V350 Q380 330 400 330 H440" fill="none" stroke="#34d399" stroke-width="2" marker-end="url(#g)"/>
-  <path d="M600 290 H660" stroke="#8fa3d6" stroke-width="2" marker-start="url(#a)" marker-end="url(#a)"/>
-  <text x="604" y="282" class="lbl">yêu cầu ⇄ context pack</text>
-  <path d="M1090 206 V250 H1000 Q990 250 990 240" fill="none" stroke="#f472b6" stroke-width="2"/>
-  <path d="M1020 160 H990" stroke="#f472b6" stroke-width="2" marker-end="url(#a)"/>
-  <text x="996" y="152" class="lbl" style="display:none">x</text>
-  <path d="M520 390 V440" stroke="#f59e0b" stroke-width="2" stroke-dasharray="4 3"/>
-  <path d="M600 365 H700 Q720 365 720 345 V316" fill="none" stroke="#f59e0b" stroke-width="0"/>
-  <!-- orchestrator -> store (read/write) -->
-  <path d="M790 316 V480 Q790 490 780 490 H790" fill="none" stroke="#f59e0b" stroke-width="2" marker-start="url(#o)" marker-end="url(#o)"/>
-  <text x="798" y="420" class="lbl">đọc / grep / ghi trực tiếp</text>
-  <path d="M900 316 V400 Q900 420 920 420 H980 V480" fill="none" stroke="#f59e0b" stroke-width="2" marker-end="url(#o)"/>
-  <text x="930" y="412" class="lbl">xử lý inbox, query index</text>
-  <!-- gateway -> inbox -->
-  <path d="M520 390 Q520 420 600 420 H840 V480" fill="none" stroke="#c084fc" stroke-dasharray="5 4" stroke-width="2" marker-end="url(#a)"/>
-  <text x="560" y="436" class="lbl" style="display:none">inbox</text>
-</svg>
-</div>
-<p>Đường nét đứt tím: Gateway ghi kết quả worker nộp vào <b>Inbox</b>. Agent orchestrator sau đó đọc inbox và curate vào kho.</p>
-
-<h2>4. Luồng làm việc</h2>
-<div class="map">
-<svg viewBox="0 0 1200 360" width="100%">
-  <defs><marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#8fa3d6"/></marker></defs>
-  <text x="20" y="22" class="z" style="fill:#4f8cff">A. TRƯỚC KHI LÀM – lấy context + kiểm tra trùng</text>
-  <rect x="20" y="40" width="170" height="70" rx="10" fill="#3a1a2e" stroke="#f472b6"/>
-  <text x="34" y="68" class="t">User gõ prompt</text><text x="34" y="88" class="s">hook: get_context(prompt)</text>
-  <path d="M190 75H240" stroke="#8fa3d6" stroke-width="2" marker-end="url(#b)"/>
-  <rect x="240" y="30" width="300" height="130" rx="10" fill="#14264d" stroke="#4f8cff"/>
-  <text x="256" y="54" class="t">Orchestrator Agent (Claude)</text>
-  <text x="256" y="74" class="s">1. đọc INDEX/digest để định hướng</text>
-  <text x="256" y="90" class="s">2. grep / query index prompts + findings</text>
-  <text x="256" y="106" class="s">3. đọc các file liên quan, đánh giá độ mới</text>
-  <text x="256" y="122" class="s">4. quyết định verdict</text>
-  <text x="256" y="138" class="s">5. soạn context pack (tóm tắt + trích dẫn + đường dẫn)</text>
-  <path d="M540 60 H600" stroke="#34d399" stroke-width="2" marker-end="url(#b)"/>
-  <path d="M540 95 H600" stroke="#f59e0b" stroke-width="2" marker-end="url(#b)"/>
-  <path d="M540 130 H600" stroke="#f472b6" stroke-width="2" marker-end="url(#b)"/>
-  <rect x="600" y="38" width="330" height="40" rx="8" fill="#10281f" stroke="#34d399"/>
-  <text x="614" y="62" class="t">NEW + context nền (nếu có)</text>
-  <rect x="600" y="82" width="330" height="40" rx="8" fill="#33290f" stroke="#f59e0b"/>
-  <text x="614" y="106" class="t">REUSE(finding) – đã có đáp án còn tươi</text>
-  <rect x="600" y="126" width="330" height="40" rx="8" fill="#3a1a2e" stroke="#f472b6"/>
-  <text x="614" y="150" class="t">SIMILAR – việc liên quan + cảnh báo</text>
-  <text x="950" y="100" class="s">Worker/user quyết: dùng lại, tiếp tục</text>
-  <text x="950" y="116" class="s">hoặc override có lý do (khuyến nghị)</text>
-
-  <text x="20" y="210" class="z" style="fill:#34d399">B. SAU KHI LÀM – nộp kết quả, kho tự giàu lên</text>
-  <rect x="20" y="230" width="190" height="70" rx="10" fill="#14352a" stroke="#34d399"/>
-  <text x="34" y="258" class="t">Worker xong việc</text><text x="34" y="278" class="s">hook: publish_result(...)</text>
-  <path d="M210 265H270" stroke="#8fa3d6" stroke-width="2" marker-end="url(#b)"/>
-  <rect x="270" y="238" width="190" height="54" rx="10" fill="#33290f" stroke="#f59e0b"/>
-  <text x="284" y="262" class="t">Inbox</text><text x="284" y="280" class="s">kết quả + prompt + artifact</text>
-  <path d="M460 265H520" stroke="#8fa3d6" stroke-width="2" marker-end="url(#b)"/>
-  <rect x="520" y="222" width="360" height="86" rx="10" fill="#14264d" stroke="#4f8cff"/>
-  <text x="536" y="246" class="t">Orchestrator Agent curate</text>
-  <text x="536" y="266" class="s">khử trùng với finding cũ · tóm tắt · gắn frontmatter</text>
-  <text x="536" y="282" class="s">supersede bản cũ · cập nhật digest/INDEX · commit git</text>
-  <path d="M880 265H940" stroke="#8fa3d6" stroke-width="2" marker-end="url(#b)"/>
-  <rect x="940" y="238" width="230" height="54" rx="10" fill="#33290f" stroke="#f59e0b"/>
-  <text x="954" y="262" class="t">Kho tri thức cập nhật</text><text x="954" y="280" class="s">lần sau có thể REUSE</text>
-</svg>
-</div>
-<p>Hai luồng độc lập. Luồng B chạy bất đồng bộ (theo lô hoặc khi có inbox mới), nên không làm chậm worker.</p>
-
-<h2>5. Kho tri thức – các tầng</h2>
-<table>
-<tr><th>Tầng</th><th>Nội dung</th><th>Lưu ở</th></tr>
-<tr><td><b>Prompt log</b></td><td>Prompt đã nhận, verdict, liên kết tới kết quả</td><td>Files (<code>prompts/</code>) + index</td></tr>
-<tr><td><b>Findings</b></td><td>Kết luận có cấu trúc: nguồn, ngày, confidence, TTL, supersedes</td><td>Markdown + frontmatter, index</td></tr>
-<tr><td><b>Digests / INDEX</b></td><td>Tóm tắt phân cấp theo project/chủ đề; bản đồ cho agent định hướng</td><td>Markdown</td></tr>
-<tr><td><b>Artifacts</b></td><td>File, dataset, transcript thô</td><td>Object store, trỏ từ findings</td></tr>
-</table>
-<p>Vì orchestrator là agent có khả năng đọc/duyệt file, quy mô "rất lớn" được xử lý bằng <b>cấu trúc thư mục + INDEX + digest phân cấp + index tìm kiếm</b>: agent đi từ tổng quan xuống chi tiết, chỉ đọc phần cần. Không nhét cả kho vào context.</p>
-
-<h2>6. API cho worker (qua Gateway / MCP)</h2>
-<pre>ask(question, max_tokens, depth)  -&gt; answer card gọn + citations (orchestrator tự research nếu kho thiếu; xem knowledge-base.html)
-expand(card_id, level)            -&gt; chi tiết hơn khi cần
-get_context(prompt, hints?)   -&gt; {verdict: NEW|REUSE|SIMILAR, context_pack, refs[], warning?}
-search_knowledge(query, k)    -&gt; kết quả tìm kiếm (do agent/idx trả)
-get_artifact(id)              -&gt; content/url
-publish_result(prompt, result, artifacts?, meta?) -&gt; ack   (vào inbox, xử lý bất đồng bộ)
-override_verdict(request_id, reason)              -&gt; ok     (ghi lại để học)</pre>
-
-<h2>7. Data model (rút gọn)</h2>
-<pre>kho/ (git)
-  INDEX.md
-  wiki/&lt;project&gt;/&lt;topic&gt;.md                # digest
-  findings/&lt;id&gt;.md      frontmatter: topic, sources, created, confidence, ttl, supersedes, artifacts[]
-  prompts/&lt;date&gt;/&lt;id&gt;.md  prompt, worker, verdict, ref_findings[]
-inbox/&lt;id&gt;.json         # kết quả thô chờ curate
-Postgres (index, dựng lại được): documents(path, text, embedding, meta), requests(id, worker, prompt, verdict, ts)</pre>
-
-<h2>8. Bảo mật & vận hành</h2>
-<div class="grid g3">
-  <div class="card"><b>Mạng</b><br>Tailscale; Gateway chỉ lắng nghe trong tailnet.</div>
-  <div class="card"><b>Auth & ACL</b><br>Token mỗi worker; ACL theo project; lọc secret khi curate. Quyền của agent orchestrator giới hạn trong thư mục kho.</div>
-  <div class="card"><b>Chất lượng tri thức</b><br>Confidence, nguồn, TTL, supersede; git để rollback; người dùng sửa/ghim qua dashboard.</div>
-  <div class="card"><b>Chi phí / độ trễ</b><br>Tìm kiếm bằng index trước, agent chỉ đọc file cần; cache verdict cho prompt giống hệt; curate chạy theo lô.</div>
-  <div class="card"><b>Observability</b><br>Log mỗi yêu cầu: verdict, file đã đọc, token; tỉ lệ REUSE, độ hữu ích do worker đánh giá.</div>
-  <div class="card"><b>Backup</b><br>Git remote cho kho + dump index + sync object store.</div>
-</div>
-
-<h2>9. Tech stack & cấu trúc repo</h2>
+<h2>2. Hai quyết định cốt lõi</h2>
 <div class="grid g2">
-<div class="card"><ul>
-<li>Orchestrator: Claude Agent SDK (hoặc Claude Code headless) trên máy trung tâm, tool filesystem + index</li>
-<li>Gateway: TypeScript (HTTP/MCP), auth token, hàng đợi</li>
-<li>Kho: thư mục git (markdown) + Postgres FTS/pgvector làm index (tuỳ chọn ở MVP)</li>
-<li>Worker: hook Claude Code (<code>UserPromptSubmit</code>, <code>Stop</code>) + MCP client</li>
-<li>Mạng: Tailscale; Deploy: Docker Compose</li></ul></div>
-<pre>agent-orchestrator/
-  apps/gateway/        # auth, API/MCP, hàng đợi, ghi inbox
-  apps/orchestrator/   # cấu hình agent Claude: prompt hệ thống, tool, skills
-  apps/dashboard/
-  packages/protocol/   # schema request/response
-  packages/worker-kit/ # hook + MCP client cho laptop
-  knowledge/           # kho tri thức (git, markdown)
-  infra/compose/</pre>
+<div class="card yes"><b>Mỗi orchestrator = một dự án.</b> Thư mục đã đăng ký cho agent biết nó ở dự án nào; chỉ phiên agent chạy trong thư mục đó mới có MCP. Hướng dẫn gói lại thành một câu: chỉ hỏi kho khi việc thuộc dự án.</div>
+<div class="card yes"><b>Token là cổng duy nhất.</b> Gateway công bố thẳng <code>http://&lt;IP&gt;:8787/mcp</code> như PIA Cowork: không relay, không ngrok, không allowlist. Dashboard chỉ truy cập được từ loopback, kể cả khi cổng đã mở.</div>
+</div>
+<div class="grid g2" style="margin-top:14px">
+<div class="card no"><b>Orchestrator không làm:</b> phân rã/giao task, theo dõi ai đang làm gì, điều khiển worker. Không dựng LLM riêng: dùng Claude Code CLI (<code>claude -p</code>).</div>
+<div class="card"><b>Orchestrator làm:</b> trả lời từ kho, ra ngoài tìm khi kho thiếu, ghi lại thành card, nhận kết quả worker nộp và curate.</div>
 </div>
 
-<h2>10. Lộ trình</h2>
-<table>
-<tr><th>Phase</th><th>Nội dung</th><th>Tiêu chí xong</th></tr>
-<tr><td>0</td><td>Chốt cấu trúc kho + schema findings/prompts, Tailscale, compose</td><td>Kho mẫu + agent đọc được</td></tr>
-<tr><td>1</td><td>Gateway + orchestrator agent trả <code>get_context</code> (chưa dedup) + worker-kit hook</td><td>Worker nhận context từ kho</td></tr>
-<tr><td>2</td><td><code>publish_result</code> → inbox → agent curate vào kho (git commit)</td><td>Kết quả task trước xuất hiện trong context task sau</td></tr>
-<tr><td>3</td><td>Verdict REUSE/SIMILAR, prompt log, override</td><td>Hỏi lại chủ đề cũ → REUSE đúng</td></tr>
-<tr><td>4</td><td>Search index (FTS/vector), digest/INDEX phân cấp, maintain/stale</td><td>Kho lớn vẫn nhanh và đúng</td></tr>
-<tr><td>5</td><td>Dashboard, ACL, observability, backup</td><td>Dùng thật nhiều ngày</td></tr>
-</table>
+<h2>3. Luồng hỏi</h2>
+<div class="map"><svg viewBox="0 0 1160 150" width="100%">
+<defs><marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#8fa3d6"/></marker></defs>
+<g font-size="13">
+<rect x="10" y="40" width="120" height="60" rx="8" fill="#173a2c" stroke="#34d399"/><text x="70" y="75" text-anchor="middle" class="t">ask(câu hỏi)</text>
+<rect x="160" y="40" width="130" height="60" rx="8" fill="#17305c" stroke="#4f8cff"/><text x="225" y="66" text-anchor="middle" class="t">T0 cache</text><text x="225" y="86" text-anchor="middle" class="s">0 token</text>
+<rect x="320" y="40" width="150" height="60" rx="8" fill="#17305c" stroke="#4f8cff"/><text x="395" y="66" text-anchor="middle" class="t">Router LLM</text><text x="395" y="86" text-anchor="middle" class="s">có card chưa? ~2.4k token</text>
+<rect x="500" y="40" width="150" height="60" rx="8" fill="#17305c" stroke="#4f8cff"/><text x="575" y="66" text-anchor="middle" class="t">Agent tìm</text><text x="575" y="86" text-anchor="middle" class="s">Read/Grep card + nguồn</text>
+<rect x="680" y="40" width="150" height="60" rx="8" fill="#2b1a3d" stroke="#c084fc"/><text x="755" y="66" text-anchor="middle" class="t">S3 hỏi worker</text><text x="755" y="86" text-anchor="middle" class="s">probe, hạn chót</text>
+<rect x="860" y="40" width="150" height="60" rx="8" fill="#2b1a3d" stroke="#c084fc"/><text x="935" y="66" text-anchor="middle" class="t">S4 model</text><text x="935" y="86" text-anchor="middle" class="s">confidence thấp</text>
+<rect x="1030" y="40" width="120" height="60" rx="8" fill="#3a2a0c" stroke="#f59e0b"/><text x="1090" y="66" text-anchor="middle" class="t">Card mới</text><text x="1090" y="86" text-anchor="middle" class="s">lần sau rẻ</text>
+</g>
+<path d="M130 70H160M290 70H320M470 70H500M650 70H680M830 70H860M1010 70H1030" stroke="#8fa3d6" stroke-width="2" marker-end="url(#b)"/>
+<text x="580" y="130" class="s" text-anchor="middle">đủ thì dừng ở bậc đó · kết quả S2/S3/S4 đều thành card</text>
+</svg></div>
+<p><b>Hai đường đưa kiến thức vào kho:</b> (1) quản trị tải tài liệu lên tab "Tài liệu" (mọi loại file; agent đọc rồi lưu thành card, đồng thời lập chỉ mục), (2) worker nộp kết quả. <b>Nộp kết quả:</b> <code>publish_result</code> → inbox → curate theo lô (LLM quyết định gộp/supersede/bỏ, code mới ghi file; secret bị lọc) → card.</p>
+<table><tr><th>Tool MCP</th><th>Việc</th></tr>
+<tr><td><code>ask</code></td><td>hỏi kho; có thể trả <code>ĐANG XỬ LÝ (request_id=N)</code></td></tr>
+<tr><td><code>await_answer</code></td><td>chờ câu trả lời đang xử lý</td></tr>
+<tr><td><code>expand</code></td><td>mở card ở mức chi tiết cao hơn (L0→L3)</td></tr>
+<tr><td><code>publish_result</code></td><td>nộp kết luận đã kiểm chứng sau khi làm xong</td></tr>
+<tr><td><code>feedback</code></td><td>báo câu trả lời đúng/sai để chỉnh độ tin cậy</td></tr></table>
 
-<h2>11. Rủi ro</h2>
+<h2>4. Worker nhận hướng dẫn thế nào</h2>
+<p>Mặc định chỉ cài kết nối MCP và quyền gọi tool; không sửa file của team. Đã đo trong thư mục Temenos:</p>
+<table><tr><th>Agent</th><th>Cài mặc định</th><th>Kết quả đo</th></tr>
+<tr><td>Claude Code</td><td><code>claude mcp add --scope local</code> + <code>.claude/settings.local.json</code></td><td>Chỉ MCP là đủ: 4/4 prompt đúng (2 thuộc dự án gọi kb, 2 không liên quan thì không)</td></tr>
+<tr><td>agy</td><td><code>.agents/mcp_config.json</code> + quyền <code>mcp(kb/*)</code> + <code>.agents/rules/kb.md</code> (<code>trigger: always_on</code>)</td><td>Chỉ MCP: 0 lần gọi kb. Có file quy tắc: gọi kb đúng ở 2/2 prompt thuộc dự án</td></tr>
+<tr><td>Codex</td><td><code>.codex/config.toml</code> (chỉ đọc ở dự án đã trust, token qua env <code>KB_TOKEN</code>)</td><td>Chưa đo</td></tr></table>
+<p><code>--with-rules</code> thêm skill <code>kb-research</code> và khối quy tắc (<code>CLAUDE.local.md</code> / <code>AGENTS.md</code>); <code>--share</code> ghi thành file chung để team commit; <code>--no-rules</code> quay lại mặc định. Hồ sơ dự án (tên, mô tả, dùng khi / không dùng khi) sửa ở tab Project; Claude nhận ngay ở kết nối kế tiếp, agy cần <code>kb sync</code>.</p>
+
+<h2>5. Bảo mật</h2>
 <ul>
-<li><b>Độ trễ mỗi prompt</b> (agent phải đọc kho) → INDEX/digest, index tìm kiếm, cache; cho phép timeout rồi worker chạy không context.</li>
-<li><b>Agent đọc sai/bỏ sót</b> → trích dẫn đường dẫn trong context pack, worker kiểm chứng; ghi log để cải thiện prompt hệ thống.</li>
-<li><b>Tri thức kém chất lượng tích tụ</b> → confidence, TTL, supersede, git rollback, người dùng ghim/sửa.</li>
-<li><b>Chi phí token</b> → tìm kiếm trước, đọc có chọn lọc, curate theo lô.</li>
-<li><b>Rò thông tin giữa người dùng</b> → ACL theo project, agent chạy với quyền hạn chế, lọc secret.</li>
-<li><b>Orchestrator là SPOF</b> → worker degrade: không có context, vẫn làm việc.</li>
+<li>Token worker (có thể ràng vào một project) là cổng duy nhất; token admin riêng và chỉ dùng từ loopback (không có header forward).</li>
+<li>File chứa token (<code>.agents/mcp_config.json</code>, <code>.bak</code>) chmod 600 và nằm trong <code>.git/info/exclude</code>; Codex không ghi token ra đĩa.</li>
+<li>Inbox lọc secret (khoá API, <code>secret_key=…</code>, thông tin trong URL) trước khi ghi card.</li>
+<li>Lộ token = lộ kho của dự án đó; cấp token riêng cho từng worker để thu hồi.</li>
 </ul>
 
-<h2>11b. Mạng (máy Orchestrator nằm trong hạ tầng công ty) &amp; runtime</h2>
-<p><b>Bối cảnh đã chốt:</b> worker không bị chặn; chỉ máy Orchestrator nằm sau proxy công ty. VPN (nếu dùng) chỉ cài trên máy Orchestrator, <b>không cài trên worker</b>. VPN để triển khai sau; phần này chốt kiến trúc để cắm vào được.</p>
-<p>Proxy công ty ảnh hưởng máy Orchestrator theo <b>hai hướng</b>:</p>
-<table>
-<tr><th>Hướng</th><th>Cần gì</th><th>Rủi ro bị chặn</th></tr>
-<tr><td><b>Egress</b> (Orchestrator đi ra)</td><td><code>api.anthropic.com</code> (Claude CLI), website nguồn S2/S4, git remote của repo, tải model embedding lần đầu</td><td>Proxy có thể chặn/giải mã TLS/không cho domain lạ</td></tr>
-<tr><td><b>Ingress</b> (worker vào Orchestrator)</td><td>Worker phải tới được Gateway; máy trong mạng công ty thường không có địa chỉ công khai</td><td>Không mở cổng vào được; tunnel đi ra cũng là egress nên có thể bị chặn</td></tr>
-</table>
-<h3>Topology đề xuất: relay công khai, Orchestrator nối ra qua VPN</h3>
-<div class="map">
-<svg viewBox="0 0 1200 230" width="100%">
-  <defs><marker id="n" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#8fa3d6"/></marker></defs>
-  <rect x="10" y="30" width="330" height="170" rx="12" fill="#10281f" stroke="#34d399"/>
-  <text x="26" y="56" class="z" style="fill:#34d399">WORKERS (không cần cài gì thêm)</text>
-  <text x="26" y="84" class="s">Laptop A, B, … · worker-kit gọi HTTPS tới relay</text>
-  <text x="26" y="102" class="s">ask / publish: POST · nhận probe: WebSocket/SSE</text>
-  <text x="26" y="120" class="s">(long-poll chỉ là đường lùi)</text>
-  <path d="M340 115H430" stroke="#8fa3d6" stroke-width="2" marker-end="url(#n)"/><text x="344" y="106" class="lbl">HTTPS 443</text>
-  <rect x="430" y="30" width="310" height="170" rx="12" fill="#241a3d" stroke="#c084fc"/>
-  <text x="446" y="56" class="z" style="fill:#c084fc">RELAY CÔNG KHAI (VPS nhỏ)</text>
-  <text x="446" y="84" class="s">Reverse proxy + TLS (domain)</text>
-  <text x="446" y="102" class="s">Xác thực token worker · rate limit</text>
-  <text x="446" y="120" class="s">Điểm cuối VPN phía Internet</text>
-  <text x="446" y="138" class="s">(tuỳ chọn) làm exit cho egress</text>
-  <path d="M740 115H830" stroke="#c084fc" stroke-width="2" stroke-dasharray="6 4" marker-start="url(#n)" marker-end="url(#n)"/><text x="744" y="106" class="lbl">VPN (nối RA)</text>
-  <rect x="830" y="30" width="360" height="170" rx="12" fill="#101a33" stroke="#4f8cff"/>
-  <text x="846" y="56" class="z" style="fill:#4f8cff">MÁY ORCHESTRATOR (mạng công ty)</text>
-  <text x="846" y="84" class="s">Gateway + Claude CLI + kho tri thức</text>
-  <text x="846" y="102" class="s">VPN client chỉ chạy ở máy này</text>
-  <text x="846" y="120" class="s">Egress tới Anthropic/web/git: qua proxy công ty</text>
-  <text x="846" y="138" class="s">(nếu được allowlist) hoặc qua đường VPN</text>
-  <text x="846" y="162" class="s">Không mở cổng vào từ Internet</text>
-</svg>
-</div>
-<table>
-<tr><th>Phương án</th><th>Cách hoạt động</th><th>Lưu ý</th></tr>
-<tr><td><b>A. Relay + WireGuard/Tailscale (đề xuất)</b></td><td>Máy Orchestrator nối ra relay bằng VPN; relay nhận HTTPS từ worker và chuyển vào qua VPN. Worker không cài gì.</td><td>Cần một VPS công khai. VPN phải không bị proxy công ty chặn (WireGuard là UDP; Tailscale lùi về relay HTTPS nhưng không đảm bảo)</td></tr>
-<tr><td><b>B. Tailscale Funnel</b></td><td>Orchestrator trong tailnet, Funnel mở một URL HTTPS công khai trỏ vào Gateway; không cần VPS</td><td>Phụ thuộc hạ tầng Tailscale; vẫn cần Tailscale chạy được qua proxy công ty</td></tr>
-<tr><td><b>C. Tunnel đi ra (ví dụ Cloudflare Tunnel)</b></td><td>Tiến trình trên máy Orchestrator mở kết nối ra, nhận lưu lượng từ domain công khai</td><td>Không cần VPN nhưng nếu proxy chặn kết nối này thì không dùng được</td></tr>
-<tr><td><b>D. IT mở đường chính thức</b></td><td>Allowlist <code>api.anthropic.com</code> và các domain nguồn; cấp địa chỉ/đường vào cho Gateway</td><td>Sạch nhất nếu IT đồng ý; không cần VPN</td></tr>
-</table>
-<ul>
-<li><b>Egress:</b> Claude CLI hỗ trợ proxy qua biến môi trường (<code>HTTPS_PROXY</code>, CA tuỳ chỉnh). Nếu proxy công ty cho phép các domain cần thiết thì dùng thẳng; nếu không thì định tuyến các domain đó qua VPN (split tunnel).</li>
-<li><b>Lưu ý chính sách:</b> dùng VPN để đi vòng proxy công ty có thể vi phạm chính sách bảo mật của công ty. Nên báo/xin phép IT trước (hoặc chọn phương án D). Tôi không thay bạn quyết việc này.</li>
-<li><b>Vì worker không bị chặn:</b> dùng WebSocket/SSE trực tiếp cho kênh probe, giữ long-poll làm đường lùi rẻ tiền. Nhớ tăng timeout nhàn rỗi ở reverse proxy.</li>
-<li><b>Xác thực:</b> bearer token mỗi worker (rotate được) trên TLS; relay là bề mặt công khai nên cần rate limit và chặn theo token.</li>
-<li><b>Hạ tầng cắm được:</b> Gateway chỉ lắng nghe cục bộ + qua VPN; không phụ thuộc phương án chọn. Đổi A/B/C/D không đổi giao thức.</li>
-</ul>
+<h2>6. Công nghệ & cấu trúc repo</h2>
+<pre>src/        gateway: app, mcp, admin, kb/retrieve/rag/research, curate, probes, profile, network, dashboard.html
+worker-kit/ kb.mjs, install.mjs, probe-responder.mjs, lib/{agents,registry,profile}.mjs, skills/kb-research
+docs/       tài liệu (ARCHITECTURE.md, SETUP.md, DEPLOY.md, các trang HTML này)
+test/       node:test (155+ test)    local/ (gitignore): dữ liệu và token chạy thử</pre>
+<p>Node ≥ 22.13, TypeScript (tsx), <code>node:sqlite</code> (FTS5), zod, @modelcontextprotocol/sdk, undici.</p>
 
-<h3>Runtime &amp; xác thực của Orchestrator</h3>
-<ul>
-<li><b>Đã chốt: Orchestrator chạy bằng Claude Code CLI headless</b> (<code>claude -p</code>), do Gateway gọi. Thư mục làm việc (<code>cwd</code>) là kho tri thức, giới hạn tool bằng <code>--allowedTools</code> (Read/Grep/Glob, Write vào kho), giới hạn số bước <code>--max-turns</code>, đầu ra <code>--output-format json</code>, system prompt riêng bằng <code>--append-system-prompt</code>.</li>
-<li><b>Xác thực là một cấu hình, không cố định trong thiết kế:</b> CLI chạy được bằng đăng nhập sẵn của máy (<code>claude login</code>) hoặc <code>ANTHROPIC_API_KEY</code>; đổi qua lại không cần sửa mã. Lưu ý: tài liệu Anthropic khuyến nghị API key cho dịch vụ dùng chung nhiều người, còn đăng nhập gói thuê bao dành cho dùng cá nhân; cách tính hạn mức cho <code>claude -p</code> trên gói thuê bao cũng đang thay đổi. Bạn tự quyết, nhưng nên kiểm tra điều khoản hiện hành trước khi cho nhiều người dùng chung.</li>
-<li><b>Hệ quả thiết kế khi dùng CLI:</b>
-  <ul>
-    <li><b>Hàng đợi có giới hạn đồng thời</b> ở Gateway (mặc định 1–2 tiến trình CLI), vì hạn mức gói thuê bao tính theo cửa sổ thời gian và dễ bị chạm khi nhiều worker hỏi cùng lúc. Cascade giúp giảm tải: T0/T1 không gọi CLI.</li>
-    <li><b>Độ trễ khởi động tiến trình</b> (vài giây) chỉ ảnh hưởng T2/T3/curate. MVP: mỗi yêu cầu một tiến trình mới (đơn giản, cô lập). Tối ưu sau: giữ một tiến trình sống với <code>--input-format stream-json</code>, hoặc nhóm tiến trình.</li>
-    <li><b>Curate theo lô</b>: gom nhiều mục inbox vào một lần gọi CLI để giảm số lần khởi động và hạn mức tiêu thụ.</li>
-    <li><b>Hết hạn mức</b>: Gateway nhận biết lỗi giới hạn, trả <code>pending</code>/thử lại sau, và vẫn phục vụ T0/T1 bình thường.</li>
-    <li>Không dùng <code>--bare</code> (chế độ này bắt buộc API key).</li>
-  </ul></li>
-</ul>
-
-<h2>12. Câu hỏi mở</h2>
-<ol>
-<li>Số worker/người dự kiến? (ảnh hưởng đồng thời/hàng đợi của agent orchestrator)</li>
-<li>Agent runtime của worker chỉ Claude Code (dùng hook) hay đa dạng?</li>
-<li>Loại tri thức chính: research/thinking, code repo, hay tài liệu nội bộ?</li>
-<li>Khi báo trùng: chặn cứng hay chỉ khuyến nghị? (đề xuất: khuyến nghị)</li>
-<li>Có nguồn context sẵn (Notion, Confluence, repo) cần nạp vào kho đầu tiên không?</li>
-<li>Kho: bắt đầu thuần file/git, hay cần Postgres index ngay?</li>
-<li>Máy trung tâm: OS, Tailscale, tài khoản/API cho Claude?</li>
-</ol>
+<h2>7. Rủi ro đã biết</h2>
+<div class="grid g2">
+<div class="card warn"><b>Chi phí và độ đúng (pilot Sonnet, 8 task):</b> token −27% so với tự làm nhưng USD ngang nhau; câu không có đáp án vẫn tốn; nguồn mâu thuẫn nhau thì hệ thống không biết bên nào đúng. Xem <a href="benchmark.html">kết quả đo</a>.</div>
+<div class="card warn"><b>Chi phí agy:</b> một lần agy dùng 270.633 token cho một prompt (chưa rõ nguyên nhân); cần điều tra vì đi ngược mục tiêu giảm token.</div>
+<div class="card warn"><b>Phụ thuộc agent:</b> agy không theo <code>instructions</code> của MCP nên cần file quy tắc; Codex ở chế độ mặc định chưa kiểm.</div>
+<div class="card warn"><b>Embedder:</b> hash embedder chỉ khớp theo từ vựng, đủ cho thử nghiệm; có thể thay bằng embedding thật.</div>
+<div class="card warn"><b>Mạng:</b> máy trung tâm nằm sau proxy công ty có thể không ra được api.anthropic.com; VPN để sau và cần báo IT.</div>
 </div>
-</body>
-</html>
+
+</div></body></html>

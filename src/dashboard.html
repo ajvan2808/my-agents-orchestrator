@@ -46,7 +46,7 @@
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let TOKEN = sessionStorage.getItem('kb_admin') || '';
-const TABS = ['Overview','Cards','Sources','Settings','Workers','Requests','Inbox & Probes'];
+const TABS = ['Overview','Project','Tài liệu','Cards','Sources','Settings','Workers','Requests','Inbox & Probes'];
 let tab = 'Overview';
 
 function toast(t, bad) { const m = $('#msg'); m.textContent = t; m.style.borderColor = bad ? 'var(--bad)' : 'var(--line)'; m.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => m.style.display = 'none', 4000); }
@@ -98,6 +98,27 @@ const VIEWS = {
     $('#days').onchange = (e) => { sessionStorage.setItem('kb_days', e.target.value); render(); };
   },
 
+  async Project(m) {
+    const p = await api('GET', 'profile');
+    const v = (x) => esc(x ?? '');
+    m.innerHTML = `<div class="card"><b>Hồ sơ dự án</b>
+      <p class="mut">Orchestrator này giữ tri thức của <b>đúng một dự án</b>. Hồ sơ dưới đây là hướng dẫn mà <b>mọi worker agent</b> nhận được để biết khi nào nên (và không nên) hỏi kho: agent chỉ dùng kho khi việc đang làm thuộc dự án này.
+      Hướng dẫn này đến agent qua chính kết nối MCP (instructions + mô tả công cụ), nên đổi xong có hiệu lực ngay ở kết nối kế tiếp và không cần cài file nào vào thư mục của worker. Agent còn biết mình đang ở dự án nào nhờ thư mục nó chạy. (Worker nào cài thêm skill/quy tắc bằng <code>--with-rules</code> thì cần chạy <code>kb sync</code> để làm mới file.)</p>
+      <label>Tên dự án<input id="pn" value="${v(p.name)}" maxlength="60" style="width:100%"></label>
+      <label>Mô tả ngắn (dự án làm gì, gồm những repo/thành phần nào)<textarea id="pd" style="min-height:70px" maxlength="600">${v(p.description)}</textarea></label>
+      <label>Dùng kho khi… (mỗi dòng một ý; ví dụ: "hỏi về kiến trúc module X", "quy ước đặt tên API")<textarea id="pu">${v((p.use_when || []).join('\n'))}</textarea></label>
+      <label>KHÔNG dùng kho khi… (mỗi dòng một ý; ví dụ: "việc thuộc repo khác", "câu hỏi về framework công khai")<textarea id="px">${v((p.dont_use_when || []).join('\n'))}</textarea></label>
+      <div class="row" style="margin-top:8px"><button class="b" id="psave">Lưu hồ sơ</button>${p.configured ? '<button class="b r" id="pdel">Xoá hồ sơ</button>' : ''}</div></div>
+      <div class="card"><b>Worker sẽ nhận được</b> <span class="mut">(qua MCP: instructions + mô tả công cụ)</span>
+      <pre id="pprev">${p.configured ? esc(p.guideline) : 'Chưa có hồ sơ: worker nhận hướng dẫn chung ("kho tri thức của team"). Hãy khai báo dự án để agent biết phạm vi.'}</pre></div>`;
+    const lines = (id) => $(id).value.split('\n').map(x => x.trim()).filter(Boolean);
+    $('#psave').onclick = async () => {
+      const r = await api('PUT', 'profile', { name: $('#pn').value, description: $('#pd').value, use_when: lines('#pu'), dont_use_when: lines('#px') });
+      $('#pprev').textContent = r.guideline; toast('Đã lưu hồ sơ dự án');
+    };
+    if ($('#pdel')) $('#pdel').onclick = async () => { if (confirm('Xoá hồ sơ dự án?')) { await api('DELETE', 'profile'); render(); } };
+  },
+
   async Cards(m) {
     const q = sessionStorage.getItem('kb_q') || '';
     const list = await api('GET', 'cards?limit=100&q=' + encodeURIComponent(q));
@@ -110,6 +131,35 @@ const VIEWS = {
     m.querySelectorAll('tr[data-id]').forEach(tr => tr.onclick = () => card(tr.dataset.id));
   },
 
+  async 'Tài liệu'(m) {
+    const list = await api('GET', 'uploads');
+    const busy = list.some(u => u.status === 'uploaded' || u.status === 'reading');
+    const st = { uploaded: ['warn', 'chờ đọc'], reading: ['warn', 'agent đang đọc…'], done: ['ok', 'đã lưu'], indexed: ['warn', 'chỉ tìm kiếm'], failed: ['bad', 'lỗi'] };
+    const kb = (n) => n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+    m.innerHTML = `<div class="card"><b>Tải tài liệu lên kho tri thức</b>
+      <p class="mut">Chọn file bất kỳ (md, txt, pdf, docx, xlsx, pptx, code, ảnh, zip…). Orchestrator sẽ đọc rồi lưu những gì học được thành thẻ tri thức; file cũng được đánh chỉ mục để tìm kiếm. Tối đa 100 MB mỗi file.</p>
+      <div class="row"><label>Project<input id="uproj" value="shared" size="12"></label>
+      <label style="flex:1;min-width:260px">File<input id="ufile" type="file" multiple></label>
+      <button class="b" id="uup">Tải lên</button></div><div id="ustat" class="mut" style="margin-top:6px"></div></div>
+      <div class="card"><table><tr><th>Tài liệu</th><th>Project</th><th>Trạng thái</th><th>Thẻ</th><th>Ghi chú</th><th></th></tr>
+      ${list.map(u => `<tr><td>${esc(u.name)}<br><span class="mut">${kb(u.size)} · ${esc(u.createdAt.slice(0,16).replace('T',' '))}</span></td><td>${esc(u.project)}</td>
+        <td class="${st[u.status][0]}">${st[u.status][1]}${u.error ? '<br><span class="mut">' + esc(u.error) + '</span>' : ''}</td><td>${u.cards}</td><td class="mut">${esc(u.note || '')}</td>
+        <td><button class="b g" data-a="re" data-id="${esc(u.id)}">Đọc lại</button> <button class="b r" data-a="del" data-id="${esc(u.id)}">Xoá</button></td></tr>`).join('') || '<tr><td colspan="6" class="mut">Chưa có tài liệu nào.</td></tr>'}</table></div>`;
+    $('#uup').onclick = async () => {
+      const files = [...$('#ufile').files]; if (!files.length) return toast('Chưa chọn file', true);
+      for (const f of files) {
+        $('#ustat').textContent = 'Đang tải ' + f.name + '…';
+        const r = await fetch('/admin/api/uploads?name=' + encodeURIComponent(f.name) + '&project=' + encodeURIComponent($('#uproj').value.trim() || 'shared'), { method: 'PUT', headers: { Authorization: 'Bearer ' + TOKEN, 'content-type': 'application/octet-stream' }, body: f });
+        const j = await r.json().catch(() => ({})); if (!r.ok) { toast(f.name + ': ' + (j.error || r.statusText), true); break; }
+      }
+      toast('Đã tải lên; agent sẽ đọc trong nền'); render();
+    };
+    m.querySelectorAll('button[data-a]').forEach(b => b.onclick = async () => {
+      if (b.dataset.a === 're') { await api('POST', `uploads/${b.dataset.id}/ingest`); toast('Đang đọc lại'); setTimeout(render, 1500); }
+      if (b.dataset.a === 'del' && confirm('Xoá tài liệu này và các thẻ đã tạo từ nó?')) { await api('DELETE', 'uploads/' + b.dataset.id); render(); }
+    });
+    if (busy) { clearTimeout(VIEWS.__poll); VIEWS.__poll = setTimeout(() => { if (tab === 'Tài liệu') render(); }, 4000); }
+  },
   async Sources(m) {
     const list = await api('GET', 'sources');
     m.innerHTML = `<div class="card"><b>Thêm / sửa nguồn (S2)</b>

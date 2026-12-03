@@ -97,7 +97,7 @@ function ftsCards(kb: Kb, qt: string[], limit: number): { id: string; score: num
  * T1: BM25 candidates accepted by token coverage, or vector candidates accepted by cosine threshold.
  * No LLM involved. Returns null on miss.
  */
-export async function lookup(kb: Kb, question: string, projects: string[]): Promise<Hit | null> {
+export async function lookup(kb: Kb, question: string, projects: string[], fuzzy = true): Promise<Hit | null> {
   const exact = kb.db
     .prepare('SELECT c.* FROM card_q q JOIN cards c ON c.id = q.card_id WHERE q.hash = ?')
     .all(hashQuestion(question)) as Row[];
@@ -106,6 +106,7 @@ export async function lookup(kb: Kb, question: string, projects: string[]): Prom
     if (allowed(c, projects)) return { tier: 'T0', card: c, freshness: freshness(kb, c) };
   }
 
+  if (!fuzzy) return null;
   const minCoverage = kb.settings.get('min_coverage');
   const qt = [...new Set(tokens(question))];
   let best: { card: StoredCard; coverage: number; score: number } | null = null;
@@ -145,4 +146,10 @@ export async function candidates(kb: Kb, question: string, projects: string[], k
     if (out.length >= k) break;
   }
   return out;
+}
+
+/** Every card the projects may read (not superseded), newest first. */
+export function allowedCards(kb: Kb, projects: string[]): StoredCard[] {
+  const rows = kb.db.prepare('SELECT * FROM cards WHERE superseded_by IS NULL ORDER BY COALESCE(verified_at, created_at) DESC').all() as Row[];
+  return rows.map(toCard).filter((c) => allowed(c, projects));
 }

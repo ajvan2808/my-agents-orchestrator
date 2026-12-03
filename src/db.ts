@@ -164,6 +164,18 @@ CREATE TABLE IF NOT EXISTS probe_answers (
   no_knowledge INTEGER NOT NULL,
   ts TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS uploads (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  size INTEGER NOT NULL,
+  project TEXT NOT NULL,
+  status TEXT NOT NULL,
+  error TEXT,
+  note TEXT,
+  card_ids TEXT NOT NULL DEFAULT '[]',
+  created_at TEXT NOT NULL,
+  ingested_at TEXT
+);
 `;
 
 export function openDb(file: string): Db {

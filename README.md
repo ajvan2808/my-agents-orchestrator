@@ -14,7 +14,7 @@ nên cả team tốn ít token hơn.
 
 **Bạn tự chọn thư mục dự án nào dùng orchestrator.** Chỉ agent (Claude Code, Codex, agy) chạy **trong thư mục đó hoặc thư mục con**
 mới có MCP `kb` và gọi sang orchestrator. Mọi nơi khác không đổi gì: không MCP, không quy tắc, không tốn token thêm.
-Ngay trong thư mục đã chọn, agent cũng chỉ hỏi kho với câu hỏi **thuộc phạm vi dự án**; câu hỏi chung (cú pháp, thư viện công khai…) nó tự làm như bình thường.
+**Một orchestrator giữ tri thức của đúng một dự án**, và quản trị khai báo "hồ sơ dự án" (dự án là gì, khi nào nên / không nên hỏi kho) trên dashboard. Hồ sơ đó là nguồn duy nhất của hướng dẫn cho agent: agent chỉ hỏi kho với việc **thuộc dự án**; câu hỏi chung (cú pháp, thư viện công khai), hay phần khác của thư mục, nó tự làm như bình thường mà không gọi kho (đã đo bằng Claude Code và agy thật).
 
 ### Bạn cần
 1. Một agent đã **cài và đăng nhập**: Claude Code (`claude`), OpenAI Codex (`codex`) hoặc Google Antigravity (`agy`).
@@ -37,13 +37,14 @@ Chỉ vậy là đủ: tự phát hiện agent có trên máy (Claude Code, Code
 | Cờ | Dùng khi |
 |---|---|
 | `--agent claude` (hoặc `codex`, `agy`, `claude,codex`) | chỉ cài cho agent bạn chọn thay vì mọi agent có trên máy |
-| `--project billing` | gắn thư mục với một project trên kho: phiên chỉ thấy tri thức của project đó (+ phần dùng chung) và những gì nó nộp lên thuộc về project đó. Token phải được cấp project này |
-| `--topic "Billing: API thanh toán, quy ước"` | nói bằng lời kho này nói về gì, để agent biết khi nào **không** cần gọi kho. Không có thì dùng tên project |
+| `--project billing` | chỉ cần khi một gateway giữ nhiều project (kiểu cũ): phiên chỉ thấy tri thức của project đó |
+| `--topic "…"` | ghi đè câu mô tả phạm vi do hồ sơ dự án cung cấp (hiếm khi cần). `--topic ""` xoá topic đã lưu để dùng lại hồ sơ |
 | `--dry-run` | xem trước, chưa ghi gì |
-| `--no-rules` / `--share` | không sửa `AGENTS.md`/`CLAUDE.md` / ghi quy tắc và skill thành file chung cho cả team commit |
+| `--with-rules` | **thêm** skill `kb-research` và khối quy tắc (`CLAUDE.local.md`, hoặc `AGENTS.md` cho Codex/agy). Mặc định không cần: xem bên dưới. `--no-rules` quay lại chế độ mặc định, `--share` ghi chúng thành file chung cho cả team commit |
 
-Chạy lại nhiều lần vẫn an toàn. Các file cá nhân (cấu hình MCP chứa token, quy tắc riêng…) được **giấu khỏi git** qua `.git/info/exclude`, không đụng tới `.gitignore` của team.
-Riêng khối quy tắc cho Codex/agy nằm trong `AGENTS.md` của dự án (thường được commit).
+**Mặc định chỉ cài kết nối MCP và quyền gọi tool** (không ghi skill hay quy tắc vào repo của bạn, không đụng `AGENTS.md`). Hướng dẫn "khi nào nên hỏi kho" đến agent qua chính MCP server: hồ sơ dự án do quản trị khai báo được gửi dưới dạng `instructions` ở mỗi lần kết nối và nêu trong mô tả công cụ `ask`, còn thư mục agent đang chạy cho nó biết đang ở dự án nào. Đã đo với Claude Code: hành vi giống hệt khi có hay không có skill/quy tắc, và hồ sơ đổi là có hiệu lực ngay ở kết nối kế tiếp. Ngoại lệ **agy**: nó không hành động theo `instructions` của MCP, nên được ghi thêm một file quy tắc cá nhân `.agents/rules/kb.md` (giấu khỏi git; hồ sơ đổi thì chạy `kb sync`). Codex chưa đo.
+
+Các file cá nhân (cấu hình MCP chứa token, quyền) được **giấu khỏi git** qua `.git/info/exclude`, không đụng tới `.gitignore` của team.
 
 ### Bước 3. Kiểm tra và dùng
 ```bash
@@ -109,7 +110,7 @@ npm test                                       # 123 test, LLM giả nên không
 KB_ADMIN_TOKEN=<chuỗi-ngẫu-nhiên> npm run dev  # gateway: http://127.0.0.1:8787 (dashboard: /dashboard, MCP: /mcp)
 ```
 
-1. Mở `/dashboard`, nhập `KB_ADMIN_TOKEN`.
+1. Mở `/dashboard`, nhập `KB_ADMIN_TOKEN`. **Tab Project: khai báo hồ sơ dự án** (tên, mô tả, "dùng kho khi…", "KHÔNG dùng kho khi…"). Đây là phần quyết định agent có dùng kho đúng chỗ hay không.
 2. **Workers → tạo token** cho từng người, điền ô "Projects" là các project họ được dùng (token chỉ kết nối được tới project đã cấp). Trang hiện sẵn các lệnh `kb.mjs`; gửi riêng cho người đó cùng URL, tên project và phạm vi.
 3. (Tuỳ chọn) **Sources** → thêm repo/thư mục/website làm nguồn tri thức, bấm Sync.
 4. Kiểm tra: `npm run ask -- "Orchestrator chạy bằng gì?"`.
@@ -124,24 +125,31 @@ Lệnh: `serve`, `reindex`, `ask "<q>" [projects]`, `curate`, `sync <source>`, `
 ## Hệ thống hoạt động thế nào
 
 ```
-worker ──ask()──▶ Gateway ─┬─ T0 exact cache ─┐ (không LLM)
-                           ├─ T1 BM25 / vector ┘
-                           └─ miss ─▶ Orchestrator (claude -p)
-                                      S1 card nội bộ → S2 repo/tài liệu/web (RAG) → S3 hỏi ngược worker → S4 kiến thức nền/web
-                                      └─ ghi card (nguồn, hash, confidence, TTL) ─▶ lần sau là T0
-worker ──publish_result()──▶ inbox ──curate (lọc secret, LLM quyết create/merge/discard)──▶ card
+worker ──ask()──▶ Gateway ─┬─ T0: trùng nguyên văn câu đã biết ─▶ trả ngay (0 token)
+                           └─ còn lại ─▶ Orchestrator (claude -p)
+                                      Router (1 lần gọi LLM nhẹ): câu này đã có card chưa? (theo ý nghĩa)
+                                        direct  → trả card, ghi cách hỏi mới vào card (lần sau là T0)
+                                        compose → viết lại từ các card cho đúng câu hỏi, lưu card mới
+                                        partial/none → agent tự đọc & grep card + nguồn (repo/tài liệu) → card mới
+                                      → S3 hỏi ngược worker → S4 kiến thức nền/web (khi bật)
+Kiến thức vào kho theo đúng hai đường:
+  (1) quản trị tải tài liệu lên dashboard (tab "Tài liệu", mọi loại file) ──agent đọc──▶ card + chỉ mục tìm kiếm
+  (2) worker ──publish_result()──▶ inbox ──curate (lọc secret, LLM quyết create/merge/discard)──▶ card
 ```
 
 - **Kho card** (markdown, nguồn sự thật) + index SQLite (FTS5 + vector) dựng lại được; card nhiều mức L0–L3, supersede thay vì sửa đè.
-- **`ask`**: T0/T1 không dùng LLM; miss → thang S1→S4, single-flight, timeout → `pending` + `await_answer`, circuit-breaker khi chạm hạn mức.
+- **`ask`**: T0 (trùng nguyên văn) không dùng LLM. Còn lại qua **router** (một lần gọi LLM nhẹ, không công cụ, so khớp câu hỏi với các card theo ý nghĩa) rồi **agent tìm** (Read/Grep/Glob trên card và nguồn, trích dẫn file thật, kiểm chứng nguyên văn). Tắt bằng `router_enabled=false` / `agent_search=false` (về luồng BM25+vector cũ, rẻ hơn nhưng kém chính xác). Single-flight, timeout → `pending` + `await_answer`, circuit-breaker khi chạm hạn mức.
 - **RAG (S2)**: nguồn `git`/`dir`/`web`; chunk cha–con; hybrid BM25+vector (RRF); **trích dẫn được kiểm chứng**; file nguồn đổi thì card bị đánh dấu stale, được trả ngay và làm mới nền.
 - **Probe (S3)**: hỏi ngược worker qua long-poll, giới hạn token/số người/hạn chót, negative cache, câu trả lời muộn vẫn được thu nạp.
 - **Curate**: lọc secret xác định, LLM quyết định, code (không phải LLM) ghi file.
-- **ACL theo project** xuyên suốt; **Dashboard** cho thống kê, card, nguồn, cài đặt, worker, request, inbox/probe.
+- **Tài liệu tải lên** (tab "Tài liệu" trên dashboard, tối đa 100 MB mỗi file): md/txt/code đọc trực tiếp; docx/pptx/xlsx/odt trích văn bản bằng `unzip`; pdf bằng `pdftotext` (nếu có) hoặc agent tự đọc; ảnh do agent đọc; zip được giải nén. File được lập chỉ mục để tìm kiếm ngay, rồi orchestrator đọc và lưu thành card (chỉ giữ card có trích dẫn kiểm chứng được). Xoá tài liệu thì xoá luôn card và chỉ mục của nó.
+- **ACL theo project** xuyên suốt; **Dashboard** cho thống kê, tài liệu, card, nguồn, cài đặt, worker, request, inbox/probe.
 - **Worker kit đa agent, theo từng thư mục dự án**: `kb.mjs init/add/list/doctor/sync/remove` (người dùng tự chọn thư mục nào dùng orchestrator), `probe-responder.mjs`; cả hai với `--agent claude|codex|agy`. Kết nối MCP gắn với một project (`/mcp?project=…`) nên phiên chỉ thấy và chỉ ghi vào project đó.
 
 ## Giới hạn đã biết (trung thực)
 
+- **Chi phí/độ chính xác đã đo (pilot, Sonnet, 8 task, một lần chạy mỗi nhánh):** worker + kb dùng ít token hơn 27% nhưng chi phí USD gần bằng worker tự làm (1,10 so với 1,08 USD): token của orchestrator đắt hơn token đọc cache của worker. Câu hỏi diễn đạt lại sau khi kho có card: 18,3k → 2,4k token orchestrator (kho nhỏ, Haiku). Các điểm yếu thấy được: câu **không có đáp án** vẫn tốn nhiều (agent tìm không ra), tái sử dụng giữa các task khác nhau thấp, và khi nguồn **mâu thuẫn nhau** (ví dụ tài liệu ghi bản gói cũ trong khi tài liệu khác ghi bản mới hơn) hệ thống không biết bên nào đúng. Worker thường **không tự gọi** `publish_result`. Số liệu và biểu đồ: `docs/benchmark.html`; kịch bản đo đầy đủ chưa chạy: `docs/BENCHMARK-SCENARIO.md`.
+- Upload: xlsx chỉ trích chuỗi văn bản (không có số), thẻ từ ảnh có độ tin tối đa 0,6 (không kiểm chứng được trích dẫn), tải cùng nội dung hai lần thì có thẻ trùng (chưa có bước gộp).
 - Embedder mặc định `hash` là fuzzy-lexical **không có ngữ nghĩa** (liên quan ~0.3–0.6, không liên quan ~0.1; ngưỡng tự động 0.5). Cần diễn đạt đa dạng → `KB_EMBEDDER=transformers:…` (đã code, **chưa chạy thử**; ngưỡng 0.88 chưa hiệu chỉnh).
 - Codex: chưa kiểm chứng gọi tool `ask` bằng model thật, `--token-in-config`, và probe responder thật; token của responder là ước tính (codex không báo). agy: không có cơ chế tắt web riêng cho `--centralize`, không có cờ chỉ-đọc cho probe responder (dựa vào việc headless từ chối thao tác cần xác nhận).
 - Chi phí một câu trả lời probe trên laptop người trả lời (đo thực tế): claude ~8k token, agy ~16.5k; trần mặc định 20k/ngày.
@@ -150,7 +158,7 @@ worker ──publish_result()──▶ inbox ──curate (lọc secret, LLM quy
 - Relay/WireGuard/Caddy/systemd/launchd là cấu hình mẫu **chưa được chạy thử** trong môi trường này.
 - "Token worker tiết kiệm" trên dashboard là **ước tính** theo `baseline_tokens` (giả định 20k/câu hỏi), không phải số đo.
 - Đã chạy thật với `claude` (haiku): S4, S2, curate, S3. Chưa thử thật: S4 với web (`s4_web`), embedder `transformers`.
-- Cần Node ≥ 22.13 cho gateway (`node:sqlite` vẫn ghi là experimental). Thư mục này chưa phải git repo.
+- Cần Node ≥ 22.13 cho gateway (`node:sqlite` vẫn ghi là experimental). Đã chạy thử Node 22+ trên macOS; Linux/Windows chưa thử.
 
 ## Cấu trúc
 

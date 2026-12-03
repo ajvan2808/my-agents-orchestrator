@@ -8,6 +8,7 @@ import type { Config } from './config';
 import { HttpError, bearer, readJson, send } from './http-util';
 import { Kb } from './kb';
 import { buildMcp } from './mcp';
+import { getProfile, profileDto } from './profile';
 import { answerProbe, pollProbes } from './probes';
 import type { Runner } from './runner';
 import { Service } from './service';
@@ -58,12 +59,15 @@ export function createApp(cfg: Config, opts: { runner?: Runner; embedder?: Embed
         return await handleAdmin(kb, service, req, res, url);
       }
 
-      if (p !== '/mcp' && !p.startsWith('/probe/')) return send(res, 404, { error: 'not found' });
+      if (p !== '/mcp' && p !== '/profile' && !p.startsWith('/probe/')) return send(res, 404, { error: 'not found' });
 
       // everything below needs a worker token
       const token = bearer(req);
       const worker = token ? kb.workerByToken(token) : null;
       if (!worker) return send(res, 401, { error: 'unauthorized' });
+
+      // what this orchestrator is about and when workers should use it (worker token required)
+      if (p === '/profile' && req.method === 'GET') return send(res, 200, profileDto(getProfile(kb)));
 
       if (p === '/probe/poll' && req.method === 'POST') {
         const body = ((await readJson(req)) ?? {}) as { wait_ms?: number };
@@ -86,7 +90,7 @@ export function createApp(cfg: Config, opts: { runner?: Runner; embedder?: Embed
         const bound = url.searchParams.get('project') || undefined;
         if (bound && bound !== 'shared' && !worker.projects.includes(bound)) return send(res, 403, { error: `no access to project "${bound}"` });
         const body = await readJson(req);
-        const mcp = buildMcp(service, worker, bound);
+        const mcp = buildMcp(service, worker, bound, getProfile(kb));
         const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
         res.on('close', () => {
           void transport.close();

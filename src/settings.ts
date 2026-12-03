@@ -6,6 +6,15 @@ export const DEFAULTS = {
   s3_enabled: true,
   s4_enabled: true,
   s4_web: false, // let the orchestrator use WebSearch/WebFetch in S4
+  // agent search: the orchestrator agent itself searches cards + sources (Read/Grep/Glob); FTS/vector only give it leads
+  agent_search: true,
+  agent_timeout_ms: 240_000,
+  router_enabled: true, // before searching, one cheap LLM call compares the question with the existing cards (reuse / adapt / none)
+  router_max_cards: 60, // cards shown to the router (the most similar ones when the project has more)
+  t1_direct: false, // true = answer from a fuzzy BM25/vector card match without the agent (cheap, less accurate); exact-question cache (T0) is always direct
+  // uploads (dashboard): the orchestrator agent reads each uploaded file and stores what it learns as cards
+  upload_max_cards: 15,
+  upload_timeout_ms: 600_000,
   // probes (S3)
   probe_max_workers: 3,
   probe_max_tokens: 300,

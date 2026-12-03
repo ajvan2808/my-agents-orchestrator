@@ -1,504 +1,92 @@
 <!DOCTYPE html>
-<html lang="vi">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Knowledge Base – thiết kế tối ưu chi phí & tốc độ</title>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kho tri thức</title>
 <style>
-  :root{--bg:#0f1420;--panel:#171e2e;--line:#2a3550;--txt:#e6ebf5;--mut:#9aa6bf}
-  *{box-sizing:border-box}
-  body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.6 -apple-system,Segoe UI,Roboto,sans-serif}
-  .wrap{max-width:1240px;margin:auto;padding:32px 20px 80px}
-  h1{font-size:28px;margin:0 0 4px} h2{font-size:21px;margin:44px 0 12px;border-bottom:1px solid var(--line);padding-bottom:6px}
-  h3{font-size:16px;margin:18px 0 6px}
-  p.sub{color:var(--mut);margin:0 0 20px}
-  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
-  .grid{display:grid;gap:14px} .g2{grid-template-columns:repeat(2,1fr)} .g3{grid-template-columns:repeat(3,1fr)}
-  @media(max-width:860px){.g2,.g3{grid-template-columns:1fr}}
-  table{width:100%;border-collapse:collapse;font-size:14px}
-  th,td{border:1px solid var(--line);padding:7px 10px;text-align:left;vertical-align:top}
-  th{background:#1d2740}
-  code,pre{font-family:ui-monospace,Menlo,monospace;font-size:13px}
-  pre{background:#0b101b;border:1px solid var(--line);border-radius:8px;padding:12px;overflow:auto}
-  code{background:#0b101b;padding:1px 5px;border-radius:4px}
-  .map{background:#0b101b;border:1px solid var(--line);border-radius:12px;padding:8px;overflow:auto}
-  svg text{font-family:-apple-system,Segoe UI,Roboto,sans-serif;fill:var(--txt)}
-  svg .t{font-size:14px;font-weight:600} svg .s{font-size:11.5px;fill:var(--mut)} svg .z{font-size:12px;font-weight:700;letter-spacing:.08em}
-  svg .lbl{font-size:11px;fill:#cdd6ea}
-  .note{border-left:4px solid #f59e0b;background:#2a2110;padding:10px 14px;border-radius:6px;margin:12px 0;font-size:14px}
-  .yes{border-left:4px solid #34d399}
-</style>
-</head>
-<body>
-<div class="wrap">
-<h1>Knowledge Base – tối ưu chi phí &amp; tốc độ</h1>
-<p class="sub">Mục tiêu: <b>giảm token worker tiêu tốn khi research</b>. Research được giao tập trung cho Orchestrator (agent Claude): làm <b>một lần</b>, lưu thành dạng nén, các worker sau chỉ nhận câu trả lời gọn. Tài liệu này mô tả cách lưu và truy xuất tri thức để rẻ nhất, nhanh nhất. Xem kiến trúc chung ở <a href="architecture.html" style="color:#4f8cff">architecture.html</a>.</p>
+:root{--bg:#0f1420;--panel:#171e2e;--line:#2a3550;--txt:#e6ebf5;--mut:#9aa6bf}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.6 -apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:1180px;margin:auto;padding:32px 20px 80px}
+h1{font-size:28px;margin:0 0 4px} h2{font-size:21px;margin:44px 0 12px;border-bottom:1px solid var(--line);padding-bottom:6px}
+p.sub{color:var(--mut);margin:0 0 20px} a{color:#4f8cff}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+.grid{display:grid;gap:14px} .g2{grid-template-columns:repeat(2,1fr)} .g3{grid-template-columns:repeat(3,1fr)}
+@media(max-width:860px){.g2,.g3{grid-template-columns:1fr}}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{border:1px solid var(--line);padding:7px 10px;text-align:left;vertical-align:top}
+th{background:#1d2740}
+code,pre{font-family:ui-monospace,Menlo,monospace;font-size:13px}
+pre{background:#0b101b;border:1px solid var(--line);border-radius:8px;padding:12px;overflow:auto}
+code{background:#0b101b;padding:1px 5px;border-radius:4px}
+.map{background:#0b101b;border:1px solid var(--line);border-radius:12px;padding:8px;overflow:auto}
+svg text{font-family:-apple-system,Segoe UI,Roboto,sans-serif;fill:var(--txt)}
+svg .t{font-size:14px;font-weight:600} svg .s{font-size:11.5px;fill:var(--mut)} svg .z{font-size:12px;font-weight:700;letter-spacing:.08em}
+svg .lbl{font-size:11px;fill:#cdd6ea}
+.legend span{margin-right:14px;font-size:13px;color:var(--mut)}
+.dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:middle}
+.yes{border-left:4px solid #34d399} .no{border-left:4px solid #f472b6} .warn{border-left:4px solid #f59e0b}
+nav{margin:0 0 18px;font-size:14px} nav a{margin-right:14px}
+</style></head><body><div class="wrap">
+<nav><a href="design.html">Tổng quan</a><a href="architecture.html">Kiến trúc</a><a href="knowledge-base.html">Kho tri thức</a></nav>
+<h1>Kho tri thức – lưu trữ và truy xuất</h1>
+<p class="sub">Mục tiêu: giảm token worker tiêu tốn khi research. Cách làm: research một lần, lưu thành card nén; lần sau trả lời bằng truy xuất không dùng LLM. Bản đã hiện thực, cập nhật 2026-12-03.</p>
 
-<h2>1. Bài toán chi phí</h2>
-<div class="grid g2">
-  <div class="card"><b>Tổng chi phí = </b><br><code>Σ token worker</code> + <code>Σ token orchestrator (đọc/tổng hợp/research/curate)</code> + <code>hạ tầng</code>.<br>Workload <b>đọc nhiều, ghi ít</b>: một lần research được tái sử dụng nhiều lần. Vì vậy nên <b>trả chi phí LLM lúc ghi (một lần)</b> để lúc đọc gần như không tốn token.</div>
-  <div class="card"><b>5 nguyên tắc thiết kế</b>
-    <ol style="margin:6px 0 0;padding-left:20px">
-      <li><b>Research một nơi:</b> worker không tự web-search/đọc nguồn; gọi <code>ask()</code>.</li>
-      <li><b>Cascade rẻ → đắt:</b> cache, retrieval không LLM, rồi mới tới LLM.</li>
-      <li><b>Lưu nhiều độ phân giải:</b> trả lời ngắn trước, mở rộng khi cần (progressive disclosure).</li>
-      <li><b>Tính trước lúc ghi:</b> tóm tắt, câu hỏi đồng nghĩa, embedding làm sẵn.</li>
-      <li><b>Đo được:</b> mỗi yêu cầu ghi tier, token, độ trễ, token tiết kiệm.</li>
-    </ol></div>
-</div>
-
-<h2>2. Cascade truy xuất: đi từ rẻ đến đắt</h2>
-<div class="map">
-<svg viewBox="0 0 1200 440" width="100%">
-  <defs>
-    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#8fa3d6"/></marker>
-    <marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#34d399"/></marker>
-  </defs>
-  <rect x="10" y="150" width="150" height="70" rx="10" fill="#14352a" stroke="#34d399"/>
-  <text x="24" y="178" class="t">Worker</text><text x="24" y="198" class="s">ask(question, budget)</text>
-  <path d="M160 185H200" stroke="#8fa3d6" stroke-width="2" marker-end="url(#a)"/>
-
-  <rect x="200" y="110" width="200" height="150" rx="10" fill="#10281f" stroke="#34d399"/>
-  <text x="214" y="136" class="t">T0 · Exact cache</text>
-  <text x="214" y="158" class="s">hash(câu hỏi chuẩn hoá)</text>
-  <text x="214" y="174" class="s">→ answer card (RAM/KV)</text>
-  <text x="214" y="200" class="s">LLM: không</text>
-  <text x="214" y="216" class="s">Độ trễ: ~ms</text>
-  <text x="214" y="232" class="s">Token: 0</text>
-
-  <rect x="440" y="110" width="220" height="150" rx="10" fill="#14352a" stroke="#34d399"/>
-  <text x="454" y="136" class="t">T1 · Hybrid retrieval</text>
-  <text x="454" y="158" class="s">BM25 + vector (nhúng cục bộ)</text>
-  <text x="454" y="174" class="s">RRF + ngưỡng điểm + còn tươi</text>
-  <text x="454" y="190" class="s">→ trả card nguyên văn</text>
-  <text x="454" y="216" class="s">LLM: không</text>
-  <text x="454" y="232" class="s">Độ trễ: ~chục ms</text>
-  <text x="454" y="248" class="s">Token orchestrator: 0</text>
-
-  <rect x="700" y="110" width="220" height="150" rx="10" fill="#14264d" stroke="#4f8cff"/>
-  <text x="714" y="136" class="t">T2 · Tổng hợp</text>
-  <text x="714" y="158" class="s">top-k card/chunk → LLM nhỏ</text>
-  <text x="714" y="174" class="s">ghép/trích, kèm nguồn</text>
-  <text x="714" y="190" class="s">prefix cố định dùng prompt cache</text>
-  <text x="714" y="216" class="s">LLM: model rẻ (Haiku-class)</text>
-  <text x="714" y="232" class="s">Độ trễ: ~giây</text>
-  <text x="714" y="248" class="s">Ghi card mới nếu đáng lưu</text>
-
-  <rect x="960" y="110" width="230" height="150" rx="10" fill="#3a1a2e" stroke="#f472b6"/>
-  <text x="974" y="136" class="t">T3 · Research mới</text>
-  <text x="974" y="158" class="s">kho không có/đã cũ</text>
-  <text x="974" y="174" class="s">Theo thang nguồn S1→S2→S3 (mục 2b)</text>
-  <text x="974" y="190" class="s">→ lưu source + card đa độ phân giải</text>
-  <text x="974" y="216" class="s">LLM: model mạnh hơn (Sonnet-class)</text>
-  <text x="974" y="232" class="s">Độ trễ: chục giây–phút</text>
-  <text x="974" y="248" class="s">Trả phí một lần, hưởng nhiều lần</text>
-
-  <path d="M400 185H440" stroke="#8fa3d6" stroke-width="2" marker-end="url(#a)"/><text x="402" y="176" class="lbl">miss</text>
-  <path d="M660 185H700" stroke="#8fa3d6" stroke-width="2" marker-end="url(#a)"/><text x="662" y="176" class="lbl">miss</text>
-  <path d="M920 185H960" stroke="#8fa3d6" stroke-width="2" marker-end="url(#a)"/><text x="922" y="176" class="lbl">thiếu</text>
-
-  <path d="M300 260 V330 H500" fill="none" stroke="#34d399" stroke-width="2" marker-end="url(#g)"/>
-  <path d="M550 260 V330" stroke="#34d399" stroke-width="2" marker-end="url(#g)"/>
-  <path d="M810 260 V330 H700" fill="none" stroke="#34d399" stroke-width="2" marker-end="url(#g)"/>
-  <path d="M1075 260 V300 H880 Q860 300 860 320 V330" fill="none" stroke="#34d399" stroke-width="2" marker-end="url(#g)"/>
-  <text x="304" y="304" class="lbl">hit</text><text x="556" y="304" class="lbl">hit</text>
-
-  <rect x="400" y="330" width="560" height="70" rx="10" fill="#33290f" stroke="#f59e0b"/>
-  <text x="416" y="356" class="t">Trả về worker: answer card (L0/L1) + citations + handle expand()</text>
-  <text x="416" y="376" class="s">~vài chục–vài trăm token thay vì hàng chục nghìn token research</text>
-  <text x="416" y="392" class="s">Mục tiêu: đa số yêu cầu dừng ở T0/T1 sau khi kho đã được làm giàu</text>
-  <path d="M1075 260 V300" stroke="#f59e0b" stroke-dasharray="4 3"/>
-  <path d="M1075 300 H1160 V420 H300 Q280 420 280 400 V350" fill="none" stroke="#f59e0b" stroke-dasharray="5 4" stroke-width="2"/>
-  <text x="1000" y="416" class="lbl">ghi ngược vào kho (T2/T3 làm kho giàu lên → lần sau dừng sớm hơn)</text>
-</svg>
-</div>
-<p><b>Single-flight:</b> nếu nhiều yêu cầu giống hệt đến cùng lúc và đều miss, Gateway chỉ cho <b>một</b> research chạy, các yêu cầu còn lại chờ chung kết quả. Đây là cơ chế gộp yêu cầu nội bộ, không phải theo dõi worker.</p>
-
-<h2>2b. Thang ưu tiên nguồn research (khi T0/T1 miss)</h2>
-<p>Orchestrator đi theo thứ tự <b>S1 → S2 → S3</b>, mỗi nguồn qua một <b>cổng đủ-chưa</b>; đủ thì dừng, không đi tiếp. Thứ tự này cũng là thứ tự rẻ → đắt: nguồn nội bộ đã nén sẵn, nguồn ngoài cần đọc và tổng hợp, hỏi ngược worker tốn token của worker và chậm nhất.</p>
-<div class="map">
-<svg viewBox="0 0 1200 400" width="100%">
-  <defs>
-    <marker id="d" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#8fa3d6"/></marker>
-    <marker id="e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#34d399"/></marker>
-  </defs>
-  <rect x="10" y="40" width="130" height="80" rx="10" fill="#14264d" stroke="#4f8cff"/>
-  <text x="22" y="68" class="t">Orchestrator</text><text x="22" y="86" class="s">sau khi T0/T1 miss</text>
-  <path d="M140 80H170" stroke="#8fa3d6" stroke-width="2" marker-end="url(#d)"/>
-
-  <rect x="170" y="20" width="300" height="190" rx="10" fill="#10281f" stroke="#34d399"/>
-  <text x="186" y="46" class="t">S1 · Dữ liệu nội bộ</text>
-  <text x="186" y="68" class="s">• card sinh ra từ công việc trước của các worker</text>
-  <text x="186" y="84" class="s">  (origin: worker_result)</text>
-  <text x="186" y="102" class="s">• dữ liệu nội bộ đã nạp/"train" vào hệ thống: tài liệu,</text>
-  <text x="186" y="118" class="s">  quyết định, prompt log, FAQ (origin: internal)</text>
-  <text x="186" y="136" class="s">• (tuỳ chọn) embedding/reranker tinh chỉnh trên dữ liệu này</text>
-  <text x="186" y="164" class="s">Chi phí: rất thấp · Độ trễ: ms–giây</text>
-  <text x="186" y="182" class="s">Tin cậy: cao về ngữ cảnh nội bộ, kiểm chứng theo TTL</text>
-
-  <path d="M470 80H510" stroke="#8fa3d6" stroke-width="2" marker-end="url(#d)"/><text x="474" y="72" class="lbl">chưa đủ</text>
-
-  <rect x="510" y="20" width="320" height="190" rx="10" fill="#14264d" stroke="#4f8cff"/>
-  <text x="526" y="46" class="t">S2 · Nguồn tri thức bên ngoài kho card</text>
-  <text x="526" y="68" class="s">• repo (git), tài liệu: mirror cục bộ trên trung tâm</text>
-  <text x="526" y="84" class="s">• website/docs online: crawl allowlist, có cache</text>
-  <text x="526" y="102" class="s">• tài liệu nằm riêng trên laptop (nếu worker cho đồng bộ)</text>
-  <text x="526" y="120" class="s">Truy xuất qua chunk index (FTS+vector) → LLM tổng hợp</text>
-  <text x="526" y="138" class="s">→ ghi card mới (origin: repo | doc | web)</text>
-  <text x="526" y="164" class="s">Chi phí: trung bình · Độ trễ: giây–chục giây</text>
-  <text x="526" y="182" class="s">Phiên bản: commit SHA / ETag / content hash</text>
-
-  <path d="M830 80H870" stroke="#8fa3d6" stroke-width="2" marker-end="url(#d)"/><text x="834" y="72" class="lbl">chưa đủ</text>
-
-  <rect x="870" y="20" width="320" height="190" rx="10" fill="#3a1a2e" stroke="#f472b6"/>
-  <text x="886" y="46" class="t">S3 · Hỏi ngược các worker</text>
-  <text x="886" y="68" class="s">• probe(scope, câu hỏi, ngân sách, hạn chót)</text>
-  <text x="886" y="84" class="s">• worker trả lời từ kiến thức/ngữ cảnh cục bộ của nó</text>
-  <text x="886" y="102" class="s">• chọn worker theo lịch sử đóng góp trong scope</text>
-  <text x="886" y="120" class="s">• trả lời được ghi thành card (origin: worker_probe)</text>
-  <text x="886" y="146" class="s">Chi phí: tốn token worker · Độ trễ: giây–phút</text>
-  <text x="886" y="164" class="s">Có thể offline → timeout, không chặn yêu cầu</text>
-  <text x="886" y="182" class="s">Dùng cuối cùng; kết quả lần sau thành S1</text>
-
-  <path d="M320 210 V290" stroke="#34d399" stroke-width="2" marker-end="url(#e)"/>
-  <path d="M670 210 V250 H340 Q320 250 320 270" fill="none" stroke="#34d399" stroke-width="2" marker-end="url(#e)"/>
-  <path d="M1030 210 V250 H700" fill="none" stroke="#34d399" stroke-width="2"/>
-  <text x="330" y="244" class="lbl">đủ → dừng</text>
-
-  <rect x="170" y="290" width="660" height="90" rx="10" fill="#33290f" stroke="#f59e0b"/>
-  <text x="186" y="316" class="t">Cổng đủ-chưa → ghi card (kèm origin, nguồn, confidence) → trả worker</text>
-  <text x="186" y="336" class="s">Đủ khi: điểm liên quan ≥ ngưỡng, còn tươi theo TTL, confidence đạt, nguồn có trích dẫn.</text>
-  <text x="186" y="354" class="s">Hết S1–S3 vẫn thiếu: S4 (kiến thức nền/web, confidence thấp) hoặc "chưa đủ thông tin" — cấu hình ở Dashboard.</text>
-  <text x="186" y="372" class="s">Mọi kết quả từ S2/S3 đều thành S1 cho lần hỏi sau → kho tự giàu lên.</text>
-  <rect x="870" y="290" width="320" height="90" rx="10" fill="#171e2e" stroke="#2a3550"/>
-  <text x="886" y="316" class="t">Xung đột giữa các nguồn</text>
-  <text x="886" y="336" class="s">Thứ tự ưu tiên quyết định thứ tự tìm, không</text>
-  <text x="886" y="352" class="s">đảm bảo đúng hơn: nếu S1 và nguồn mới mâu thuẫn</text>
-  <text x="886" y="368" class="s">thì trả cả hai kèm provenance, ưu tiên bản mới đã xác minh.</text>
-</svg>
-</div>
-
-<div class="note"><b>Giả định cần xác nhận:</b> tôi hiểu "được train" ở S1 là dữ liệu nội bộ được nạp, học vào hệ thống (kho card, và tuỳ chọn tinh chỉnh embedding/reranker), <b>không phải</b> fine-tune LLM của orchestrator. Nếu ý bạn là fine-tune model thì cần bàn riêng (chi phí, nền tảng hỗ trợ, tốc độ cập nhật so với kho card).</div>
-
-<h3>S1 · Dữ liệu nội bộ</h3>
+<h2>1. Nguyên tắc chi phí</h2>
 <ul>
-  <li><b>Từ công việc của worker:</b> <code>publish_result</code> → inbox → curate thành card, gắn <code>origin: worker_result</code>, <code>contributors</code> (ai tạo ra), prompt gốc và liên kết artifact.</li>
-  <li><b>Dữ liệu nội bộ nạp sẵn:</b> tài liệu, quyết định, FAQ, glossary: nạp một lần, gắn <code>origin: internal</code>, ưu tiên cao hơn nguồn ngoài khi tìm kiếm.</li>
-  <li><b>Điều kiện tin cậy:</b> card từ worker có thể sai/chưa kiểm chứng → <code>confidence</code> khởi điểm thấp hơn, tăng khi được dùng nhiều và feedback tốt hoặc khi có nguồn xác nhận.</li>
+<li><b>Đường nóng không gọi LLM:</b> cache và tìm kiếm (FTS5 + vector) trả lời card đã có, tốn 0 token.</li>
+<li><b>LLM chỉ khi cần:</b> tổng hợp từ nguồn (S2), research mới (S4), curate theo lô. Chạy bằng <code>claude -p</code> tối giản (~8k token/lần), có hàng đợi, giới hạn đồng thời và circuit breaker.</li>
+<li><b>Làm một lần:</b> single-flight gom các câu hỏi giống nhau đang chờ; negative cache nhớ câu hỏi không có đáp án để khỏi hỏi lại; kết quả S2/S3/S4 đều ghi thành card.</li>
+<li><b>Trả vừa đủ:</b> worker nhận L0 (một dòng) hoặc L1, gọi <code>expand</code> khi cần chi tiết hơn.</li>
 </ul>
 
-<h3>S2 · Nguồn tri thức: repo, tài liệu, website (cục bộ hoặc từ xa)</h3>
-<p>Cấu hình qua <b>Dashboard</b> (lưu DB, export được dạng YAML như dưới đây). Chiến lược chung: <b>mirror về trung tâm + chunk index nhẹ</b>, <b>card tạo lười</b> (chỉ khi có câu hỏi), nên không phải trả LLM để tóm tắt cả kho nguồn.</p>
-<pre>sources:
-  - id: repo-core
-    type: git                       # git | dir | web | worker_local
-    location: git@…/core.git        # hoặc đường dẫn cục bộ
-    mode: mirror                    # mirror (clone cục bộ) | on_demand
-    refresh: {on: webhook, fallback: cron 15m}
-    chunking: code                  # theo symbol/file cho code; heading cho markdown
-    acl: [project-core]
-  - id: docs-vendor
-    type: web
-    location: https://docs.example.com
-    allow: ["/docs/**"]             # allowlist, tuân thủ robots.txt
-    refresh: {conditional: etag, ttl_days: 7}
-    acl: [shared]
-  - id: team-notes
-    type: worker_local              # chỉ có trên laptop; xem lựa chọn bên dưới
-    sync: opt_in                    # opt_in (đồng bộ lên trung tâm) | private (chỉ qua probe S3)</pre>
-<table>
-<tr><th>Loại nguồn</th><th>Lưu/Index</th><th>Phiên bản &amp; làm mới</th><th>Vô hiệu hoá card</th></tr>
-<tr><td><b>Git repo</b></td><td>Clone cục bộ trên trung tâm; chunk theo symbol/file; FTS + vector</td><td>Commit SHA; <code>git fetch</code> theo webhook/cron</td><td>Card lưu <code>path + blob hash</code>; blob đổi → card đó bị đánh dấu cần re-verify</td></tr>
-<tr><td><b>Thư mục tài liệu</b></td><td>Mirror/watch thư mục; chunk theo heading</td><td>Hash nội dung từng file</td><td>Như trên</td></tr>
-<tr><td><b>Website</b></td><td>Crawl theo allowlist, làm sạch HTML→markdown, nén zstd, dedup theo hash</td><td>ETag/Last-Modified, sitemap; TTL theo độ biến động</td><td>Hash trang đổi → re-verify; không đổi thì chỉ gia hạn TTL (không tốn token)</td></tr>
-<tr><td><b>Tài liệu trên laptop</b></td><td><code>opt_in</code>: worker-kit đẩy lên trung tâm như nguồn <code>dir</code>. <code>private</code>: không rời máy, chỉ trả lời qua S3</td><td>Theo cơ chế của loại nguồn tương ứng</td><td>—</td></tr>
-</table>
-<p><b>Chunk index khác card index:</b> chunk index chứa đoạn gốc (nhiều, rẻ, chỉ để tìm), card index chứa tri thức đã tổng hợp (ít, tinh, trả thẳng cho worker). S2 tìm trên chunk, LLM tổng hợp, kết quả thành card.</p>
+<h2>2. Card – đơn vị lưu trữ</h2>
+<p>Mỗi card là một file markdown trong <code>cards/&lt;2 ký tự&gt;/…</code> (nguồn sự thật, đọc và sửa tay được). Frontmatter:</p>
+<table><tr><th>Trường</th><th>Ý nghĩa</th></tr>
+<tr><td><code>id, questions[], tags[], project</code></td><td>các cách hỏi thường gặp (dùng để khớp), nhãn, dự án</td></tr>
+<tr><td><code>origin</code></td><td><code>worker_result · internal · repo · doc · web · worker_probe · model_knowledge</code></td></tr>
+<tr><td><code>volatility, ttl_days, verified_at</code></td><td>stable / slow / fast; TTL mặc định 365 / 30 / 3 ngày, S4 là 7 ngày</td></tr>
+<tr><td><code>confidence</code></td><td>độ tin cậy (S4 thấp); chỉnh theo <code>feedback</code></td></tr>
+<tr><td><code>sources[]</code></td><td>nguồn kèm hash file và đoạn trích để kiểm chứng trích dẫn</td></tr>
+<tr><td><code>contributors, supersedes, superseded_by, pinned</code></td><td>ai đóng góp, thay thế card nào, ghim</td></tr></table>
+<p>Thân card có bốn mức: <b>L0</b> một dòng, <b>L1</b> tóm tắt, <b>L2</b> chi tiết, <b>L3</b> đầy đủ kèm nguồn.</p>
 
-<h3>S3 · Hỏi ngược các worker (knowledge probe)</h3>
-<p>Worker nằm sau NAT nên không thể bị gọi vào. Dùng <b>pull</b>: worker-kit giữ một long-poll/stream <b>outbound</b> để nhận probe, giống cách nó đã gọi <code>ask()</code>.</p>
-<ol>
-  <li>Orchestrator tạo <code>probe{scope, question, max_reply_tokens, deadline}</code>, đặt vào hàng probe ở Gateway.</li>
-  <li><b>Chọn người hỏi:</b> theo <code>contributors</code> của các card gần scope (ai từng làm chủ đề này), tối đa N người; chỉ khi không ai khớp mới mở rộng. Đây là tra lịch sử đóng góp, không theo dõi trạng thái/hoạt động hiện tại.</li>
-  <li>Worker nhận probe qua long-poll, trả lời <b>từ ngữ cảnh/kiến thức cục bộ của nó</b>, tối đa <code>max_reply_tokens</code>; không có thì trả <code>no_knowledge</code> (rất rẻ). Được phép kèm nguồn/đường dẫn.</li>
-  <li>Orchestrator gộp câu trả lời, gắn <code>origin: worker_probe</code>, <code>contributors</code>, confidence khởi điểm thấp, ghi card. Trả lời trước hạn chót, hoặc trả kết quả một phần và tiếp tục nền.</li>
-  <li><b>Quá hạn/worker offline:</b> không chặn. <code>ask()</code> trả phần tìm được kèm <code>status: pending_probe</code>; câu trả lời đến muộn vẫn được ghi thành card và đẩy cho worker đã hỏi nếu còn subscribe.</li>
-</ol>
-<table>
-<tr><th>Kiểm soát chi phí S3</th><th>Cách làm</th></tr>
-<tr><td>Chỉ dùng khi cần</td><td>Sau khi S1, S2 không đủ</td></tr>
-<tr><td>Giới hạn fan-out &amp; độ dài</td><td>N worker tối đa, <code>max_reply_tokens</code> nhỏ, hạn chót ngắn</td></tr>
-<tr><td>Negative cache</td><td>"đã hỏi worker về X, không ai biết" lưu với TTL, tránh hỏi lặp</td></tr>
-<tr><td>Chống lặp</td><td>Câu trả lời thành card → lần sau thuộc S1, không phải hỏi lại</td></tr>
-<tr><td>Riêng tư/ACL</td><td>Nội dung câu hỏi probe cũng bị kiểm ACL: không gửi thông tin của project khác cho worker không có quyền</td></tr>
-<tr><td>Chất lượng</td><td>Câu trả lời worker coi như "chưa kiểm chứng" tới khi có nguồn hoặc feedback tốt</td></tr>
-</table>
-
-<h3>S4 · Phương án cuối khi S1–S3 đều thiếu (đề xuất bật mặc định, cấu hình được)</h3>
-<p>Nếu chỉ trả "không biết" thì worker sẽ quay lại tự research, đúng thứ ta muốn tránh. Vì vậy, cho phép <b>orchestrator</b> tự dùng kiến thức nền của model và (nếu bật) tìm web. Kết quả gắn <code>confidence</code> thấp và nhãn "chưa kiểm chứng", lưu card với TTL ngắn (<code>origin: model_knowledge | web</code>). Tắt S4 thì <code>ask()</code> trả "chưa đủ thông tin" kèm những gì đã tìm được.</p>
-
-<h2>2c. RAG: thiết kế được chọn cho S1/S2</h2>
-<p>Lớp card ở trên là <b>semantic cache</b>; bên dưới nó là một RAG trên các chunk của nguồn. Thiết kế chọn: <b>hybrid retrieval (BM25 + vector) trên chunk cha-con, rerank có điều kiện, tổng hợp bằng model rẻ có bắt buộc trích dẫn</b>. Chi phí lập chỉ mục gần như chỉ là CPU; token LLM chỉ tốn ở bước tổng hợp.</p>
-<div class="map">
-<svg viewBox="0 0 1200 330" width="100%">
-  <defs><marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#8fa3d6"/></marker></defs>
-  <text x="14" y="20" class="z" style="fill:#34d399">INGEST (khi nguồn thay đổi · không dùng LLM mặc định · chỉ xử lý phần đổi theo hash)</text>
-  <rect x="14" y="34" width="210" height="100" rx="10" fill="#14352a" stroke="#34d399"/>
-  <text x="28" y="58" class="t">1. Parse</text><text x="28" y="78" class="s">code: tree-sitter theo symbol</text><text x="28" y="94" class="s">md: theo heading · HTML→md · PDF</text>
-  <rect x="244" y="34" width="230" height="100" rx="10" fill="#14352a" stroke="#34d399"/>
-  <text x="258" y="58" class="t">2. Chunk cha–con</text><text x="258" y="78" class="s">con ~200–400 token (để tìm)</text><text x="258" y="94" class="s">cha = cả section/hàm (để đọc)</text>
-  <rect x="494" y="34" width="230" height="100" rx="10" fill="#14352a" stroke="#34d399"/>
-  <text x="508" y="58" class="t">3. Header ngữ cảnh</text><text x="508" y="78" class="s">gắn "repo › path › heading › symbol"</text><text x="508" y="94" class="s">vào text khi nhúng/BM25 (không LLM)</text>
-  <rect x="744" y="34" width="210" height="100" rx="10" fill="#14352a" stroke="#34d399"/>
-  <text x="758" y="58" class="t">4. Embed (CPU cục bộ)</text><text x="758" y="78" class="s">model đa ngữ nhỏ, int8</text><text x="758" y="94" class="s">chỉ chunk mới/đổi</text>
-  <rect x="974" y="34" width="212" height="100" rx="10" fill="#33290f" stroke="#f59e0b"/>
-  <text x="988" y="58" class="t">5. Lưu SQLite</text><text x="988" y="78" class="s">chunks · chunks_fts · chunks_vec</text><text x="988" y="94" class="s">+ ánh xạ chunk→card</text>
-  <path d="M224 84H244M474 84H494M724 84H744M954 84H974" stroke="#8fa3d6" stroke-width="2" marker-end="url(#r)"/>
-
-  <text x="14" y="176" class="z" style="fill:#4f8cff">QUERY (khi T0/T1 miss)</text>
-  <rect x="14" y="190" width="170" height="110" rx="10" fill="#14264d" stroke="#4f8cff"/>
-  <text x="28" y="214" class="t">1. Hybrid</text><text x="28" y="234" class="s">BM25 ∪ vector</text><text x="28" y="250" class="s">hợp nhất RRF, top ~30</text><text x="28" y="266" class="s">lọc ACL / nguồn</text>
-  <rect x="204" y="190" width="190" height="110" rx="10" fill="#14264d" stroke="#4f8cff"/>
-  <text x="218" y="214" class="t">2. Rerank có điều kiện</text><text x="218" y="234" class="s">cross-encoder nhỏ, cục bộ</text><text x="218" y="250" class="s">chỉ chạy khi top-1 và top-2</text><text x="218" y="266" class="s">sát nhau · giữ ~5 chunk</text>
-  <rect x="414" y="190" width="190" height="110" rx="10" fill="#14264d" stroke="#4f8cff"/>
-  <text x="428" y="214" class="t">3. Mở rộng lên cha</text><text x="428" y="234" class="s">gộp trùng, đóng gói</text><text x="428" y="250" class="s">trong ngân sách ~3k token</text><text x="428" y="266" class="s">(trần cứng)</text>
-  <rect x="624" y="190" width="190" height="110" rx="10" fill="#14264d" stroke="#4f8cff"/>
-  <text x="638" y="214" class="t">4. Tổng hợp</text><text x="638" y="234" class="s">model rẻ + prompt cache</text><text x="638" y="250" class="s">bắt buộc trích dẫn</text><text x="638" y="266" class="s">path#dòng</text>
-  <rect x="834" y="190" width="170" height="110" rx="10" fill="#14264d" stroke="#4f8cff"/>
-  <text x="848" y="214" class="t">5. Kiểm trích dẫn</text><text x="848" y="234" class="s">kiểm tất định: trích dẫn</text><text x="848" y="250" class="s">có tồn tại, trích đúng</text><text x="848" y="266" class="s">không → thử lại/hạ conf.</text>
-  <rect x="1024" y="190" width="162" height="110" rx="10" fill="#33290f" stroke="#f59e0b"/>
-  <text x="1038" y="214" class="t">6. Ghi card</text><text x="1038" y="234" class="s">L0–L2 + nguồn</text><text x="1038" y="250" class="s">lần sau dừng ở T0/T1</text>
-  <path d="M184 245H204M394 245H414M604 245H624M814 245H834M1004 245H1024" stroke="#8fa3d6" stroke-width="2" marker-end="url(#r)"/>
-</svg>
-</div>
-<table>
-<tr><th>Quyết định</th><th>Chọn</th><th>Lý do / không chọn gì</th></tr>
-<tr><td>Truy xuất</td><td>Hybrid BM25 + vector</td><td>Vector đơn bỏ sót định danh/tên hàm/mã lỗi; BM25 đơn bỏ sót diễn đạt khác. Hybrid rẻ và tốt cho cả code lẫn tài liệu.</td></tr>
-<tr><td>Chunking</td><td>Cha–con, theo cấu trúc</td><td>Tìm bằng đoạn nhỏ cho chính xác, đọc bằng đoạn cha cho đủ ngữ cảnh. Chunk cố định theo độ dài cắt ngang hàm/mục.</td></tr>
-<tr><td>Ngữ cảnh chunk</td><td>Header tất định (đường dẫn, heading); tóm tắt bằng LLM <i>chỉ</i> cho nguồn giá trị cao, chạy batch</td><td>Làm giàu ngữ cảnh bằng LLM cho mọi chunk tốn chi phí lập chỉ mục lớn; header tất định lấy được phần lớn lợi ích.</td></tr>
-<tr><td>Code repo</td><td>Hybrid + cho orchestrator dùng Grep/Read có giới hạn số bước</td><td>Tìm chính xác định danh tốt nhất bằng grep; vẫn có trần số bước để không tốn token.</td></tr>
-<tr><td>Embedding</td><td>Đa ngữ nhỏ, chạy CPU, int8</td><td>Câu hỏi Việt/Anh lẫn lộn; chi phí biên ≈ 0; cần đo chất lượng trên dữ liệu thật rồi mới nâng cấp.</td></tr>
-<tr><td>Rerank</td><td>Cross-encoder nhỏ, chỉ khi nhập nhằng</td><td>Phần lớn truy vấn không cần; tiết kiệm độ trễ.</td></tr>
-<tr><td>Không chọn</td><td>GraphRAG, ColBERT, nhét cả tài liệu vào long-context</td><td>GraphRAG: lập chỉ mục tốn nhiều LLM. ColBERT: lưu trữ lớn. Long-context: tốn token mỗi lần hỏi, ngược mục tiêu.</td></tr>
-<tr><td>Nâng cấp sau</td><td>Tinh chỉnh embedding/reranker trên cặp (câu hỏi, chunk đúng) lấy từ <code>requests_log</code> + feedback</td><td>Chính là phần "train" ở S1 mà không phải fine-tune LLM. Làm sau khi có đủ dữ liệu thật.</td></tr>
-</table>
-
-<h3>Cấu hình qua Dashboard</h3>
-<p>Toàn bộ cấu hình vận hành nằm trong DB và chỉnh trên Dashboard (có thể export/import YAML để backup/review):</p>
+<h2>3. Ba lớp lưu trữ</h2>
 <div class="grid g3">
-  <div class="card"><b>Nguồn (S2)</b><br>Thêm/sửa/tắt nguồn: loại (git/dir/web/worker_local), vị trí, allowlist, lịch làm mới, ACL, chế độ <code>opt_in</code>/<code>private</code> cho nguồn trên laptop. Trạng thái index, lần đồng bộ cuối, lỗi.</div>
-  <div class="card"><b>Chính sách</b><br>TTL theo volatility; bật/tắt S3 và S4; ngân sách probe (token/worker/hạn chót, tối đa N worker); trần chi phí/ngày; ngưỡng đủ-chưa.</div>
-  <div class="card"><b>Giám sát &amp; sửa tri thức</b><br>Hit-rate theo tier/nguồn, token tiết kiệm, request log; duyệt/ghim/sửa/xoá card; hàng đợi card cần viết lại; model dùng cho từng tầng.</div>
+<div class="card"><b>Markdown (nguồn sự thật)</b><br><code>cards/</code> và <code>inbox/</code>. Sao lưu bằng cách chép thư mục; hỏng index thì dựng lại được.</div>
+<div class="card"><b>SQLite <code>index.db</code></b><br>Bảng <code>cards</code> + <code>cards_fts</code> (FTS5), <code>vectors</code>, <code>sources/files/chunks</code> + <code>chunks_fts</code>, <code>workers</code>, <code>requests_log</code>, <code>llm_calls</code>, <code>neg_cache</code>, <code>probes*</code>, <code>settings</code>, <code>meta</code> (hồ sơ dự án).</div>
+<div class="card"><b>Mirror nguồn S2</b><br>Bản sao cục bộ của repo/thư mục/website đã cấu hình, cắt thành chunk cha–con để RAG.</div>
 </div>
-<p><b>Mặc định đề xuất cho S3</b> (chỉnh trên dashboard): trả lời tối đa ~300 token, tối đa 3 worker/probe, hạn chót ~60 giây, worker có thể đặt trần token/ngày; hỏi trước khi vượt trần. Đây là giá trị khởi điểm, cần điều chỉnh theo dữ liệu thực.</p>
+<p>Embedding hiện là <b>hash embedder</b> (khớp theo từ vựng, ngưỡng tự động 0.5): đủ dùng, không cần tải model; có thể thay bằng embedding thật mà không đổi định dạng card.</p>
 
-<h2>3. Đơn vị lưu trữ: Answer Card đa độ phân giải</h2>
-<p>Thay vì lưu tài liệu dài rồi bắt LLM đọc lại, tri thức được lưu thành <b>card</b>: một câu hỏi/khẳng định có đáp án, kèm nhiều mức chi tiết. Worker mặc định chỉ nhận mức rẻ nhất, mở rộng khi cần.</p>
-<div class="map">
-<svg viewBox="0 0 1200 300" width="100%">
-  <defs><marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#8fa3d6"/></marker></defs>
-  <g>
-    <rect x="20"  y="20"  width="520" height="52" rx="8" fill="#10281f" stroke="#34d399"/>
-    <text x="34" y="43" class="t">L0 · Đáp án ngắn (1–3 câu, ~50 token)</text><text x="34" y="60" class="s">mặc định trả về; đủ cho phần lớn câu hỏi</text>
-    <rect x="20"  y="84"  width="520" height="52" rx="8" fill="#14352a" stroke="#34d399"/>
-    <text x="34" y="107" class="t">L1 · Brief (≤ ~300 token)</text><text x="34" y="124" class="s">kết luận + điều kiện/lưu ý + bullet quan trọng + citations</text>
-    <rect x="20"  y="148" width="520" height="52" rx="8" fill="#14264d" stroke="#4f8cff"/>
-    <text x="34" y="171" class="t">L2 · Chi tiết (≤ ~1.5k token)</text><text x="34" y="188" class="s">phân tích đầy đủ, so sánh, ví dụ; lấy qua expand(card, 2)</text>
-    <rect x="20"  y="212" width="520" height="52" rx="8" fill="#33290f" stroke="#f59e0b"/>
-    <text x="34" y="235" class="t">L3 · Nguồn gốc (không giới hạn)</text><text x="34" y="252" class="s">trích dẫn/đoạn gốc đã làm sạch, nén, trỏ theo hash; hiếm khi đọc</text>
-    <path d="M560 46 H610" stroke="#8fa3d6" marker-end="url(#b)" opacity="0"/>
-  </g>
-  <rect x="600" y="20" width="580" height="244" rx="10" fill="#171e2e" stroke="#2a3550"/>
-  <text x="616" y="46" class="t">Metadata dùng để tìm kiếm &amp; quản lý (rẻ, nằm trong index)</text>
-  <text x="616" y="70" class="s">• questions[]: câu hỏi chính + alias sinh sẵn lúc ghi (tăng recall, không tốn lúc đọc)</text>
-  <text x="616" y="90" class="s">• embedding: của (câu hỏi + L0), vector nhỏ đã lượng tử hoá</text>
-  <text x="616" y="110" class="s">• tags / entities / project (ACL)</text>
-  <text x="616" y="130" class="s">• sources[]: url, content_hash, fetched_at, trích đoạn</text>
-  <text x="616" y="150" class="s">• confidence · verified_at · ttl · volatility (stable | slow | fast)</text>
-  <text x="616" y="170" class="s">• supersedes / superseded_by (không sửa đè)</text>
-  <text x="616" y="190" class="s">• stats: hits, expand_rate, feedback → card hay dùng ở lại hot</text>
-  <text x="616" y="214" class="s">Token đã làm sẵn lúc ghi: tóm tắt 3 mức + alias + embedding.</text>
-  <text x="616" y="232" class="s">Lúc đọc: tra index, trả text có sẵn, không gọi LLM (T0/T1).</text>
-</svg>
-</div>
+<h2>4. Thang tra cứu</h2>
+<table><tr><th>Bậc</th><th>Nguồn</th><th>Chi phí</th><th>Ghi chú</th></tr>
+<tr><td>T0</td><td>cache câu hỏi</td><td>0</td><td>single-flight, negative cache</td></tr>
+<tr><td>Router</td><td>các card đã có</td><td>~2.4k token (1 lần gọi LLM nhẹ)</td><td><code>direct</code>: trả card và ghi cách hỏi mới vào card; <code>compose</code>: viết lại từ card cho đúng câu hỏi; <code>partial</code>/<code>none</code>: chuyển cho agent. Cũ (khi <code>t1_direct</code> bật): FTS5 + vector theo ngưỡng</td></tr>
+<tr><td>Agent tìm (S1/S2)</td><td>card + repo / thư mục / website / tài liệu tải lên</td><td>13k–310k token tuỳ kích cỡ kho</td><td>Read/Grep/Glob trực tiếp trên file; RAG trên chunk chỉ làm gợi ý; trích dẫn được kiểm chứng; ghi card; file đổi hash thì card cũ là stale và được làm mới nền (stale-while-revalidate)</td></tr>
+<tr><td>S3</td><td>hỏi worker khác (probe)</td><td>giới hạn</td><td>tối đa 3 worker, 300 token mỗi câu, hạn chót 60 giây; <code>ask</code> chờ câu đầu tiên tới 20 giây rồi trả <code>pending</code>; câu trả lời muộn vẫn được ghi</td></tr>
+<tr><td>S4</td><td>kiến thức model / web</td><td>1 lần research</td><td>confidence thấp, TTL 7 ngày, bật mặc định</td></tr></table>
 
-<h3>Ví dụ card (file markdown, nguồn sự thật)</h3>
-<pre>---
-id: kb_7f3a2c
-questions:
-  - "Rate limit của API X là bao nhiêu?"
-  - "API X giới hạn request thế nào"
-tags: [api-x, limits]
-project: shared
-origin: repo              # worker_result | internal | repo | doc | web | worker_probe
-contributors: []          # worker tạo ra card (dùng định tuyến probe S3)
-volatility: slow         # stable | slow | fast  → quyết định ttl
-verified_at: 2026-11-28
-ttl_days: 30
-confidence: 0.9
-sources:
-  - {url: "https://…", hash: "sha256:ab12…", fetched: 2026-11-28}
-supersedes: []
----
-## L0
-API X giới hạn 600 req/phút/key; vượt trả 429 kèm header Retry-After.
-## L1
-- 600 req/phút/key (gói free: 60). Burst tối đa 100.
-- 429 + Retry-After; nên backoff mũ.
-- Giới hạn theo key, không theo IP. [src1]
-## L2
-(phân tích chi tiết, ví dụ code, edge case…)
-## L3
-→ sources/ab12….md.zst#L40-L72</pre>
+<h2>5. RAG cho S2</h2>
+<ul>
+<li>Chunker: code theo ranh giới hàm/khối, tài liệu theo heading; chunk cha ≤ 6000 ký tự, con ≤ 1200.</li>
+<li>Loại nguồn: <code>git</code>, <code>dir</code> (đường dẫn tuyệt đối), <code>web</code> (http/https, giới hạn số trang, allowlist đường dẫn).</li>
+<li>Truy xuất lai BM25 + vector trên chunk con, đưa chunk cha cho model tổng hợp, bắt buộc trích dẫn có kiểm chứng.</li>
+</ul>
 
-<h2>4. Cách lưu trữ: 4 lớp, rẻ và nhanh</h2>
-<div class="map">
-<svg viewBox="0 0 1200 380" width="100%">
-  <defs><marker id="c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#8fa3d6"/></marker></defs>
-  <rect x="20" y="20" width="560" height="80" rx="10" fill="#10281f" stroke="#34d399"/>
-  <text x="36" y="46" class="t">HOT · RAM (trong process Gateway)</text>
-  <text x="36" y="66" class="s">map hash→card (T0) · LRU card nóng · vector index mmap</text>
-  <text x="36" y="84" class="s">Phục vụ ~ms · dựng lại khi khởi động từ WARM</text>
-  <rect x="20" y="115" width="560" height="100" rx="10" fill="#14352a" stroke="#34d399"/>
-  <text x="36" y="141" class="t">WARM · SQLite (WAL) một file — index phục vụ</text>
-  <text x="36" y="161" class="s">cards (L0/L1 inline) · cards_fts (FTS5/BM25) · cards_vec (sqlite-vec, int8)</text>
-  <text x="36" y="179" class="s">sources, requests_log (tier, token, latency) · embedded, không cần server</text>
-  <text x="36" y="197" class="s">Dựng lại hoàn toàn từ SOURCE OF TRUTH · chuyển Postgres khi cần nhiều writer</text>
-  <rect x="620" y="20" width="560" height="100" rx="10" fill="#33290f" stroke="#f59e0b"/>
-  <text x="636" y="46" class="t">SOURCE OF TRUTH · git (markdown cards)</text>
-  <text x="636" y="66" class="s">cards/&lt;shard&gt;/&lt;id&gt;.md · topics/ (digest phân cấp) · INDEX.md</text>
-  <text x="636" y="84" class="s">Người đọc/sửa/ghim được · diff, audit, rollback · agent duyệt được</text>
-  <text x="636" y="102" class="s">L0/L1 ngắn nên file nhỏ; L2 cùng file hoặc tách khi lớn</text>
-  <rect x="620" y="135" width="560" height="80" rx="10" fill="#2a2110" stroke="#f59e0b"/>
-  <text x="636" y="161" class="t">COLD · Object store / đĩa (nén zstd)</text>
-  <text x="636" y="181" class="s">sources/&lt;hash&gt;.md.zst: trang web đã làm sạch → markdown, dedup theo hash</text>
-  <text x="636" y="199" class="s">Chỉ đọc khi expand L3 hoặc re-verify · artifact lớn</text>
-  <path d="M900 120 V135" stroke="#8fa3d6" marker-end="url(#c)" opacity="0"/>
-  <path d="M620 70 H590 Q580 70 580 80 V150 Q580 165 570 165" fill="none" stroke="#8fa3d6" stroke-dasharray="5 4" marker-end="url(#c)"/>
-  <text x="440" y="236" class="lbl">build/rebuild index từ cards (idempotent)</text>
-  <path d="M300 115 V100" stroke="#8fa3d6" marker-end="url(#c)"/>
-  <text x="308" y="110" class="lbl">nạp</text>
-
-  <rect x="20" y="250" width="1160" height="110" rx="10" fill="#171e2e" stroke="#2a3550"/>
-  <text x="36" y="276" class="t">Vì sao thiết kế này rẻ và nhanh</text>
-  <text x="36" y="298" class="s">• Đường đọc nóng (T0/T1) chỉ chạm RAM + một file SQLite: không mạng, không LLM, không chi phí API.</text>
-  <text x="36" y="316" class="s">• Embedding chỉ tính trên câu hỏi + L0 (ngắn), mô hình nhỏ chạy CPU cục bộ → chi phí biên ≈ 0.</text>
-  <text x="36" y="334" class="s">• Hai nguồn sự thật tách bạch: index luôn bỏ đi dựng lại được → đổi model embedding/schema không mất dữ liệu.</text>
-  <text x="36" y="352" class="s">• Raw source nén + dedup theo hash: lưu được nhiều mà không phình; không bao giờ nạp thô vào prompt.</text>
-</svg>
-</div>
-
-<h3>Cấu trúc thư mục</h3>
-<pre>knowledge/
-  INDEX.md                     # sinh tự động, ≤ ~2–3k token: taxonomy + số card mỗi mục
-  topics/&lt;project&gt;/&lt;topic&gt;.md   # digest phân cấp (tóm tắt các card con)
-  cards/&lt;aa&gt;/&lt;id&gt;.md          # answer cards (sharding theo 2 ký tự đầu id)
-  sources/&lt;hash&gt;.md.zst        # nguồn thô đã làm sạch, nén
-  index/knowledge.db           # SQLite: cards, cards_fts, cards_vec, sources, requests_log  (dựng lại được)
-inbox/                         # kết quả worker nộp, chờ curate</pre>
-
-<h2>5. Truy xuất (hot path không dùng LLM)</h2>
+<h2>6. Vòng đời và curate</h2>
 <ol>
-  <li><b>Chuẩn hoá</b> câu hỏi (lowercase, bỏ stopword/dấu câu, sắp xếp thực thể) → hash → <b>T0</b>.</li>
-  <li>Miss → <b>hybrid</b>: FTS5/BM25 top-N ∪ vector top-N, hợp nhất bằng <b>RRF</b>; lọc theo ACL/project, loại card hết hạn hoặc đã bị supersede.</li>
-  <li>Điểm cao hơn ngưỡng <i>và</i> khoảng cách tới ứng viên thứ hai đủ lớn → <b>trả thẳng card</b> (T1). Mơ hồ → (tuỳ chọn) cross-encoder nhỏ chạy cục bộ để rerank; vẫn mơ hồ → T2.</li>
-  <li><b>T2</b>: LLM nhỏ nhận top-k card L0/L1 (không phải tài liệu), ghép thành đáp án có citation. Prefix cố định (system prompt + INDEX.md) đặt đầu prompt để <b>prompt caching</b> có hiệu lực.</li>
-  <li>Thiếu thông tin → <b>T3</b>: research thật, ghi source + card, trả về.</li>
+<li>Worker <code>publish_result</code> → <code>inbox/</code>.</li>
+<li>Chu kỳ (mặc định 10 phút, lô 5): LLM quyết định thêm, gộp, supersede hay bỏ; <b>code</b> mới ghi file; secret bị lọc trước khi ghi.</li>
+<li>Card quá TTL hoặc nguồn đổi hash → stale → làm mới khi có người hỏi.</li>
+<li>Card sai: <code>feedback</code> hạ confidence; quản trị sửa, ghim hoặc xoá ở tab Cards.</li>
 </ol>
-<div class="note">Ngưỡng điểm và các con số độ trễ/kích thước ở đây là <b>mục tiêu thiết kế</b>, cần đo trên dữ liệu thật rồi chỉnh. Phase 3 trong lộ trình dành riêng việc đo và hiệu chỉnh.</div>
 
-<h2>6. Các đòn bẩy giảm token / chi phí</h2>
-<table>
-<tr><th>#</th><th>Đòn bẩy</th><th>Cách làm</th><th>Tiết kiệm</th></tr>
-<tr><td>1</td><td><b>Tập trung research</b></td><td>Chặn WebSearch/WebFetch trên worker (deny list trong settings + hướng dẫn trong CLAUDE.md/skill); mọi research qua <code>ask()</code></td><td>Mỗi câu hỏi chỉ research một lần cho cả nhóm</td></tr>
-<tr><td>2</td><td><b>Card thay tài liệu</b></td><td>Trả L0/L1, không trả trang gốc</td><td>Từ hàng chục nghìn token xuống vài chục–vài trăm cho worker</td></tr>
-<tr><td>3</td><td><b>Progressive disclosure</b></td><td><code>ask(depth=0)</code> mặc định, <code>expand(card, level)</code> khi cần; tham số <code>max_tokens</code></td><td>Chỉ trả tiền cho chi tiết thật sự dùng</td></tr>
-<tr><td>4</td><td><b>Cascade không LLM</b></td><td>T0/T1 trả text có sẵn</td><td>Yêu cầu hit: 0 token orchestrator</td></tr>
-<tr><td>5</td><td><b>Tính trước lúc ghi</b></td><td>Sinh 3 mức tóm tắt, alias câu hỏi, embedding khi curate</td><td>Dồn chi phí LLM về một lần</td></tr>
-<tr><td>6</td><td><b>Phân tầng model</b></td><td>T2 dùng model nhỏ/rẻ; T3 &amp; curate dùng model mạnh hơn</td><td>Đúng model cho đúng việc</td></tr>
-<tr><td>7</td><td><b>Prompt caching</b></td><td>Prefix ổn định (hướng dẫn + INDEX) đặt trước, phần biến đổi đặt sau</td><td>Giảm chi phí input lặp lại ở T2/T3</td></tr>
-<tr><td>8</td><td><b>Curate theo lô / bất đồng bộ</b></td><td>Xử lý inbox bằng Batch API khi không gấp</td><td>Giá batch thấp hơn; không chặn worker</td></tr>
-<tr><td>9</td><td><b>Stale-while-revalidate</b></td><td>Card hết TTL: trả ngay kèm cờ "cũ", re-verify nền (so hash nguồn trước, chỉ đọc lại khi nguồn đổi)</td><td>Không dừng worker; re-verify rẻ</td></tr>
-<tr><td>10</td><td><b>TTL theo độ biến động</b></td><td>stable (tháng–năm), slow (tuần), fast (giờ–ngày: giá, phiên bản)</td><td>Không refresh thừa; không trả sai</td></tr>
-<tr><td>11</td><td><b>Negative cache</b></td><td>Lưu "đã tìm X, không có", TTL ngắn</td><td>Không research lại thứ vô ích</td></tr>
-<tr><td>12</td><td><b>Dedup khi ghi</b></td><td>content-hash cho source, near-dup embedding → gộp/supersede card</td><td>Kho gọn, retrieval chính xác hơn</td></tr>
-<tr><td>13</td><td><b>Single-flight</b></td><td>Gộp các research giống nhau đồng thời</td><td>Tránh research song song cùng câu hỏi</td></tr>
-<tr><td>14</td><td><b>Làm sạch nguồn</b></td><td>HTML → markdown, bỏ nav/quảng cáo, chỉ giữ trích đoạn liên quan</td><td>Giảm token khi orchestrator đọc nguồn</td></tr>
-</table>
+<h2>6b. Tài liệu tải lên</h2>
+<p>Tab "Tài liệu" nhận mọi loại file (≤ 100 MB). File được lưu, trích văn bản (docx/pptx/xlsx/odt, pdf, zip giải nén), lập chỉ mục để tìm ngay, rồi orchestrator đọc và ghi các card có trích dẫn kiểm chứng được. Xoá tài liệu thì xoá luôn card và chỉ mục của nó. Kiến thức vào kho chỉ theo hai đường: tài liệu tải lên và kết quả worker nộp.</p>
 
-<h2>7. Làm mới &amp; vòng đời card</h2>
-<div class="grid g3">
-  <div class="card"><b>Ghi</b><br>Curate: chuẩn hoá câu hỏi, sinh L0–L2 + alias, embedding, gắn volatility/TTL, kiểm tra near-dup (gộp hoặc supersede), commit git, cập nhật index.</div>
-  <div class="card"><b>Đọc</b><br>Cập nhật <code>hits</code>, <code>expand_rate</code>. Card hay bị expand nhiều → L0/L1 chưa đủ, đưa vào hàng đợi viết lại.</div>
-  <div class="card"><b>Làm mới / loại bỏ</b><br>Quá TTL → stale-while-revalidate. Card không ai dùng lâu → hạ xuống cold (chỉ giữ metadata). Bị thay → <code>superseded_by</code>, loại khỏi retrieval.</div>
-</div>
+<h2>7. Số đo cần theo dõi (tab Overview và Requests)</h2>
+<table><tr><th>Chỉ số</th><th>Ý nghĩa</th></tr>
+<tr><td>Tỉ lệ trúng theo bậc (T0/T1/S2/S3/S4)</td><td>càng nhiều ở bậc thấp càng rẻ</td></tr>
+<tr><td>Token đã dùng (<code>llm_calls</code>) và ước tính tiết kiệm</td><td>so với giả định <code>baseline_tokens</code> = 20.000 mỗi lần worker tự research</td></tr>
+<tr><td>Độ trễ mỗi bậc, tỉ lệ pending, tỉ lệ feedback sai</td><td>chất lượng và trải nghiệm</td></tr></table>
+<div class="card warn" style="margin-top:14px"><b>Chưa đo trên thực tế:</b> mức tiết kiệm token tổng thể. Trong thử nghiệm với agy, một lần chạy dùng 270.633 token, nên cần xem lại tổng chi phí phía worker chứ không chỉ phía kho.</div>
 
-<h2>8. API worker (đã đổi theo mục tiêu mới)</h2>
-<pre>ask(question, max_tokens=400, depth=0, scope?, wait=sync|async, sources=[S1,S2,S3])
-   -&gt; {answer, card_ids[], citations[], confidence, freshness, tier, source_level,
-       status: done|pending_probe, request_id, tokens_saved_est}
-await_answer(request_id)         # lấy câu trả lời muộn (hoặc nhận push)
-
-# phía worker-kit: nhận hỏi ngược (S3), kết nối outbound
-poll_probes()                    -&gt; probe[] {id, scope, question, max_reply_tokens, deadline}
-answer_probe(id, answer|no_knowledge, sources?)
-expand(card_id, level)           # 1=brief, 2=chi tiết, 3=nguồn
-publish_result(question, result, artifacts?)    # vào inbox, orchestrator curate
-feedback(request_id, useful: bool, note?)       # tín hiệu chất lượng/để viết lại card</pre>
-<p>Worker không có tool research riêng. Nếu kho chưa đủ, orchestrator tự đi hết thang S1→S2→S3 trước khi trả lời; worker không phải tự làm. Riêng S3 có thể chậm hoặc không có người đáp, nên <code>ask()</code> có chế độ <code>async</code> và trả <code>pending_probe</code> thay vì treo worker.</p>
-
-<h2>9. Ví dụ mô hình chi phí (giả định minh hoạ, cần đo thật)</h2>
-<table>
-<tr><th>Kịch bản (mỗi câu hỏi)</th><th>Token worker</th><th>Token orchestrator</th><th>Ghi chú</th></tr>
-<tr><td>Hiện tại: worker tự research</td><td>~30k–100k</td><td>0</td><td>Lặp lại ở mỗi worker, mỗi lần</td></tr>
-<tr><td>Hit T0/T1</td><td>~100–400</td><td>0</td><td>Chỉ đọc card</td></tr>
-<tr><td>T2 (tổng hợp)</td><td>~100–500</td><td>~2k–6k (model rẻ)</td><td>Có thể ghi card mới</td></tr>
-<tr><td>T3 (research mới)</td><td>~100–500</td><td>~30k–100k (một lần)</td><td>Chi phí được chia cho mọi lần hỏi sau</td></tr>
-</table>
-<p>Quy tắc hoà vốn: với hit-rate <i>h</i> và <i>N</i> worker cùng hỏi, chi phí trung bình mỗi câu hỏi ≈ <code>(1−h) × chi_phí_T3/T2 + h × ~0</code>, so với <code>chi_phí_research</code> ở mỗi worker khi không có kho. Hit-rate tăng theo thời gian vì T2/T3 liên tục làm kho giàu lên.</p>
-
-<h2>10. Chỉ số cần đo</h2>
-<div class="grid g3">
-  <div class="card"><b>Hiệu quả</b><br>hit-rate theo tier (T0..T3) và theo nguồn (S1/S2/S3), tỉ lệ probe có người đáp · token tiết kiệm ước tính · chi phí/câu trả lời</div>
-  <div class="card"><b>Tốc độ</b><br>p50/p95 theo tier · thời gian research T3 · hàng chờ single-flight</div>
-  <div class="card"><b>Chất lượng</b><br>expand-rate · feedback hữu ích · tỉ lệ card stale · tỉ lệ card bị supersede</div>
-</div>
-
-<h2>11. Lựa chọn công nghệ &amp; đánh đổi</h2>
-<table>
-<tr><th>Quyết định</th><th>Đề xuất MVP</th><th>Khi nào đổi</th></tr>
-<tr><td>Index phục vụ</td><td>SQLite WAL + FTS5 + sqlite-vec, trong process Gateway</td><td>Nhiều writer đồng thời / hàng triệu card → Postgres + pgvector</td></tr>
-<tr><td>Nguồn sự thật</td><td>Markdown trong git</td><td>Kho cực lớn hoặc ghi cực dày → DB làm nguồn, git chỉ export</td></tr>
-<tr><td>Embedding</td><td>Model nhỏ chạy CPU cục bộ (họ bge/e5-small), int8</td><td>Chất lượng đa ngôn ngữ chưa đủ → model lớn hơn hoặc API</td></tr>
-<tr><td>Rerank</td><td>Bỏ qua ở MVP; thêm cross-encoder nhỏ nếu nhập nhằng nhiều</td><td>Precision@1 thấp</td></tr>
-<tr><td>Model T2 / T3 / curate</td><td>Haiku-class / Sonnet-class / Sonnet-class (batch)</td><td>Đo chất lượng: nâng/hạ theo tier</td></tr>
-<tr><td>Ngôn ngữ</td><td>Câu hỏi tiếng Việt lẫn Anh → chọn model embedding đa ngữ; lưu alias cả hai ngôn ngữ</td><td>—</td></tr>
-</table>
-
-<h2>12. Lộ trình triển khai KB</h2>
-<table>
-<tr><th>Phase</th><th>Nội dung</th><th>Tiêu chí xong</th></tr>
-<tr><td>K0</td><td>Schema card + cấu trúc thư mục + script dựng index SQLite từ cards</td><td>Dựng lại index từ đầu bằng một lệnh</td></tr>
-<tr><td>K1</td><td><code>ask()</code> với T0 + T1 (không LLM) trên dữ liệu mẫu; ghi <code>requests_log</code></td><td>Hit trả lời đúng, p95 trong mục tiêu</td></tr>
-<tr><td>K2a</td><td>S1 (nạp dữ liệu nội bộ + curate worker_result) và S2 (cấu hình nguồn qua Dashboard, pipeline RAG mục 2c, mirror repo/docs/web, chunk index, card tạo lười); single-flight; chặn tool research ở worker</td><td>Cùng câu hỏi lần 2 không tốn token research; repo đổi → card liên quan được re-verify</td></tr>
-<tr><td>K2b</td><td>S3: hàng probe, <code>poll_probes</code>/<code>answer_probe</code>, định tuyến theo contributors, async + negative cache</td><td>Câu hỏi kho không có được worker trả lời rồi thành card; worker offline không làm treo <code>ask()</code></td></tr>
-<tr><td>K3</td><td>T2 tổng hợp + prompt caching; đo &amp; chỉnh ngưỡng</td><td>Số liệu hit-rate/token trên dữ liệu thật</td></tr>
-<tr><td>K4</td><td>Curate theo lô (Batch API), dedup/supersede, TTL &amp; stale-while-revalidate</td><td>Kho không phình trùng; card cũ được làm mới</td></tr>
-<tr><td>K5</td><td>Dashboard chỉ số, feedback loop viết lại card, hạ tầng cold/backup</td><td>Vận hành ổn định</td></tr>
-</table>
-
-<h2>13. Câu hỏi mở</h2>
-<ol>
-<li>Research chủ yếu là web, tài liệu nội bộ, hay codebase? (quyết định cách làm sạch nguồn và độ dài card)</li>
-<li>Câu hỏi của worker phần lớn lặp lại (FAQ-like) hay đa dạng? (ảnh hưởng hit-rate kỳ vọng)</li>
-<li>Độ tươi cần thiết: có nhiều thông tin biến động nhanh (giá, phiên bản) không?</li>
-<li>Ngôn ngữ chính của câu hỏi và nguồn: Việt, Anh, hay lẫn?</li>
-<li>Chấp nhận worker nhận câu trả lời đã nén (có thể mất sắc thái), hay cần luôn kèm nguồn đầy đủ?</li>
-<li>Có thể chặn hẳn tool research ở worker không, hay chỉ khuyến khích?</li>
-<li><i>(đã chốt)</i> S1 = nạp dữ liệu vào kho + RAG; có thể tinh chỉnh embedding/reranker sau. S2 cấu hình qua Dashboard. S3 bật, ngân sách giới hạn.</li>
-<li><i>(đã chốt)</i> S4 bật mặc định; không hiển thị trần ngân sách. Máy trung tâm là PC mạnh nên không giới hạn theo dung lượng.</li>
-<li>Mạng của các laptop: có nằm sau proxy doanh nghiệp không, chính sách có cho cài VPN không? (xem mục 11b trong architecture.html)</li>
-</ol>
-</div>
-</body>
-</html>
+</div></body></html>

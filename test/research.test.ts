@@ -328,3 +328,119 @@ describe('robustness', () => {
     assert.equal((await env.app.service.awaitAnswer(r.request_id, bob)).status, 'pending');
   });
 });
+
+describe('agent search: the orchestrator agent reads cards and sources itself', () => {
+  let env: TestEnv;
+  let docs: string;
+  before(async () => {
+    env = await testApp({ runner: new MockRunner() });
+    env.app.kb.settings.setMany({ agent_search: true, s4_enabled: false, s3_enabled: false });
+    docs = path.join(env.tmp, 'docs');
+    fs.mkdirSync(docs);
+    fs.writeFileSync(path.join(docs, 'guide.md'), '# Deploy\n\nTo deploy the service run `make ship` after setting ENV=prod.\n');
+    upsertSource(env.app.kb, { id: 'docs', type: 'dir', location: docs });
+    await syncSource(env.app.kb, 'docs');
+  });
+  after(() => env.cleanup());
+
+  it('uses tools, gets read access to the sources, cites a real file; fabricated quotes are dropped', async () => {
+    const file = path.join(fs.realpathSync(docs), 'guide.md');
+    env.runner.handler = byPurpose({ 'agent-search': () => synthReply({ l0: 'Chạy `make ship` với ENV=prod.', citations: [{ ref: file, quote: 'run `make ship` after setting ENV=prod' }, { ref: file, quote: 'this sentence is not in the file at all' }] }) });
+    const r = await env.app.service.ask({ question: 'làm sao release dịch vụ lên prod' }, alice);
+    assert.equal(r.status, 'done');
+    assert.equal(r.tier, 'S2');
+    const call = env.runner.calls.find((c) => c.purpose === 'agent-search')!;
+    assert.deepEqual(call.tools, ['Read', 'Grep', 'Glob']);
+    assert.ok(call.addDirs?.includes(fs.realpathSync(docs)) || call.addDirs?.includes(docs));
+    assert.equal(r.sources?.length, 1, 'only the verified quote is kept');
+    assert.equal(r.sources?.[0].path, 'guide.md');
+    assert.ok(r.sources?.[0].hash);
+  });
+
+  it('a fuzzy card match is NOT answered directly any more (only the exact question is)', async () => {
+    env.runner.calls.length = 0;
+    env.runner.handler = byPurpose({ 'agent-search': () => synthReply({ sufficient: false, l0: '' }) });
+    const exact = await env.app.service.ask({ question: 'Orchestrator chạy bằng gì?' }, alice);
+    assert.equal(exact.tier, 'T0');
+    assert.equal(env.runner.calls.length, 0, 'exact hit costs no LLM call');
+    await env.app.service.ask({ question: 'orchestrator được vận hành bằng công cụ nào vậy' }, alice);
+    assert.ok(env.runner.calls.some((c) => c.purpose === 'agent-search'), 'the agent decides, not a similarity threshold');
+  });
+
+  it('a citation pointing outside the allowed folders is ignored', async () => {
+    env.runner.handler = byPurpose({ 'agent-search': () => synthReply({ l0: 'x', citations: [{ ref: '/etc/hosts', quote: 'localhost' }] }) });
+    const r = await env.app.service.ask({ question: 'một câu hỏi hoàn toàn khác về hosts' }, alice);
+    assert.notEqual(r.tier, 'S2');
+    assert.notEqual(r.tier, 'S1');
+  });
+});
+
+describe('agent search on a fresh install (no cards directory yet)', () => {
+  it('still searches the sources instead of failing', async () => {
+    const env = await testApp({ runner: new MockRunner() });
+    try {
+      fs.rmSync(path.join(env.root, 'cards'), { recursive: true, force: true });
+      env.app.kb.settings.setMany({ agent_search: true, s3_enabled: false, s4_enabled: false });
+      const docs = path.join(env.tmp, 'docs');
+      fs.mkdirSync(docs);
+      fs.writeFileSync(path.join(docs, 'a.md'), '# A\n\nThe answer is forty-two for everything.\n');
+      upsertSource(env.app.kb, { id: 'docs', type: 'dir', location: docs });
+      await syncSource(env.app.kb, 'docs');
+      env.runner.handler = byPurpose({ 'agent-search': () => synthReply({ l0: 'Bốn mươi hai.', citations: [{ ref: path.join(fs.realpathSync(docs), 'a.md'), quote: 'The answer is forty-two for everything' }] }) });
+      const r = await env.app.service.ask({ question: 'what is the answer to everything' }, alice);
+      assert.equal(r.status, 'done', JSON.stringify(r));
+      assert.equal(r.tier, 'S2');
+    } finally {
+      env.cleanup();
+    }
+  });
+});
+
+describe('router: an LLM compares the question with existing cards before any search', () => {
+  let env: TestEnv;
+  const route = (verdict: string, cards: string[]) => JSON.stringify({ verdict, cards, reason: 'test' });
+  before(async () => {
+    env = await testApp({ runner: new MockRunner() });
+    env.app.kb.settings.setMany({ agent_search: true, s3_enabled: false, s4_enabled: false });
+  });
+  after(() => env.cleanup());
+
+  it('direct: same meaning, new wording -> the card answers, the wording is saved, and the same wording is then free', async () => {
+    env.runner.calls.length = 0;
+    env.runner.handler = byPurpose({ route: () => route('direct', ['K1']) });
+    const q = 'Orchestrator được vận hành bằng công cụ nào vậy';
+    const r = await env.app.service.ask({ question: q }, alice);
+    assert.equal(r.status, 'done');
+    assert.equal(r.tier, 'S1');
+    assert.ok(r.card_id);
+    assert.deepEqual(env.runner.calls.map((c) => c.purpose), ['route'], 'one cheap call, no agent');
+    assert.deepEqual(env.runner.calls[0].tools, [], 'the router uses no tools');
+    env.runner.calls.length = 0;
+    const again = await env.app.service.ask({ question: q }, alice);
+    assert.equal(again.tier, 'T0');
+    assert.equal(again.card_id, r.card_id);
+    assert.equal(env.runner.calls.length, 0);
+  });
+
+  it('compose: the answer is adapted from the chosen cards and saved as a new card', async () => {
+    env.runner.calls.length = 0;
+    env.runner.handler = byPurpose({ route: () => route('compose', ['K1']), 'synth-s1': () => synthReply({ l0: 'Câu trả lời đã chỉnh cho đúng câu hỏi.', citations: [{ ref: 'C1' }] }) });
+    const r = await env.app.service.ask({ question: 'Chỉ cho tôi riêng phần runtime của orchestrator' }, alice);
+    assert.equal(r.status, 'done');
+    assert.match(r.answer!, /đã chỉnh/);
+    assert.deepEqual(env.runner.calls.map((c) => c.purpose), ['route', 'synth-s1']);
+  });
+
+  it('partial: related cards guide the agent search; none/invalid output falls through to the agent', async () => {
+    env.runner.calls.length = 0;
+    env.runner.handler = byPurpose({ route: () => route('partial', ['K1']), 'agent-search': () => synthReply({ sufficient: false, l0: '' }) });
+    await env.app.service.ask({ question: 'một câu hỏi chỉ liên quan một phần tới orchestrator xyz' }, alice);
+    assert.deepEqual(env.runner.calls.map((c) => c.purpose), ['route', 'agent-search']);
+    const prompt = env.runner.calls[1].prompt;
+    assert.match(prompt, /kb_0001|cards\//);
+    env.runner.calls.length = 0;
+    env.runner.handler = byPurpose({ route: () => 'not json at all', 'agent-search': () => synthReply({ sufficient: false, l0: '' }) });
+    await env.app.service.ask({ question: 'hỏi một thứ hoàn toàn khác abc' }, alice);
+    assert.ok(env.runner.calls.some((c) => c.purpose === 'agent-search'));
+  });
+});

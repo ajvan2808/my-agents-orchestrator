@@ -2,13 +2,18 @@ import { type Card, type Source, hashQuestion, newCardId } from './cards';
 import type { Worker } from './config';
 import type { Row } from './db';
 import type { Kb } from './kb';
-import { BadLlmOutput, SYSTEM, type SynthOut, SynthSchema, parseWith, s4Prompt, synthPrompt } from './prompts';
+import { BadLlmOutput, RouteSchema, SYSTEM, agentPrompt, routePrompt, type SynthOut, SynthSchema, parseWith, s4Prompt, synthPrompt } from './prompts';
 import { type ProbeAnswer, createProbe, getAnswers, s3NegKey, waitForAnswers } from './probes';
 import { buildContext, quoteAppears, searchChunks } from './rag';
-import { type StoredCard, candidates, getCard } from './retrieve';
+import { type StoredCard, allowedCards, candidates, freshness, getCard } from './retrieve';
 import { RateLimitError } from './runner';
+import { z } from 'zod';
+import fs from 'node:fs';
+import path from 'node:path';
 
 export type Step = 'S1' | 'S2' | 'S3' | 'S4';
+
+const AGENT_TOOLS = ['Read', 'Grep', 'Glob'];
 
 export interface ResearchResult {
   status: 'done' | 'unknown';
@@ -42,6 +47,12 @@ const mergeSources = (lists: Source[][]): Source[] => {
   return out;
 };
 
+const cardFile = (kb: Kb, root: string, id: string): string => {
+  const f = String((kb.db.prepare('SELECT file FROM cards WHERE id = ?').get(id) as Row | undefined)?.file ?? '');
+  return path.isAbsolute(f) ? f : path.join(root, f);
+};
+const hasAnyChunks = (kb: Kb) => !!kb.db.prepare('SELECT 1 FROM chunks LIMIT 1').get();
+
 export class Researcher {
   private inflight = new Map<string, Promise<ResearchResult>>();
   private late = new Set<string>();
@@ -70,11 +81,20 @@ export class Researcher {
     const kb = this.kb;
     const cands = await candidates(kb, q, worker.projects, 5);
 
-    if (cands.length) {
+    if (this.agentAllowed(worker)) {
+      let leads = cands;
+      if (kb.settings.get('router_enabled')) {
+        const rt = await this.stepRoute(q, worker, project);
+        if (rt.result) return rt.result;
+        if (rt.leads.length) leads = rt.leads;
+      }
+      const r = await this.stepAgent(q, leads, worker, project);
+      if (r) return r;
+    } else if (cands.length) {
       const r = await this.stepS1(q, cands, project);
       if (r) return r;
     }
-    if (this.hasSources()) {
+    if (!this.agentAllowed(worker) && this.hasSources()) {
       const r = await this.stepS2(q, cands, worker, project);
       if (r) return r;
     }
@@ -139,6 +159,135 @@ export class Researcher {
   private sourceMeta(id: string): { project: string; type: string } {
     const r = this.kb.db.prepare('SELECT project, type FROM sources WHERE id = ?').get(id) as Row | undefined;
     return { project: r ? String(r.project) : 'shared', type: r ? String(r.type) : 'doc' };
+  }
+
+
+
+  // ---------------- router: does an existing card already answer this? ----------------
+
+  /**
+   * One cheap LLM call (no tools) compares the question's meaning with the existing cards.
+   * direct  -> that card answers it; the new wording is added to the card so the same wording is free next time.
+   * compose -> the answer is written from the chosen cards (adapted / narrowed / combined) and saved as a new card.
+   * partial -> the related cards become leads for the agent search; none -> nothing.
+   */
+  private async stepRoute(q: string, worker: Worker, project: string): Promise<{ result: ResearchResult | null; leads: StoredCard[] }> {
+    const kb = this.kb;
+    const max = kb.settings.get('router_max_cards');
+    let pool = allowedCards(kb, worker.projects);
+    if (!pool.length) return { result: null, leads: [] };
+    if (pool.length > max) pool = await candidates(kb, q, worker.projects, max); // too many to show: the most similar ones
+    let out: z.infer<typeof RouteSchema> | null = null;
+    for (let attempt = 0; attempt < 2 && !out; attempt++) {
+      const res = await kb.llm.run({ purpose: 'route', prompt: routePrompt(q, pool), system: SYSTEM, model: kb.settings.get('model_synth') || undefined, tools: [], timeoutMs: kb.settings.get('cli_timeout_ms') });
+      try {
+        out = parseWith(RouteSchema, res.text);
+      } catch (e) {
+        if (!(e instanceof BadLlmOutput)) throw e;
+      }
+    }
+    if (!out) return { result: null, leads: [] };
+    const picked = [...new Set(out.cards.map((l) => /^K(\d+)$/.exec(l)?.[1]).filter(Boolean).map((n) => pool[Number(n) - 1]).filter(Boolean))] as StoredCard[];
+    if (!picked.length || out.verdict === 'none') return { result: null, leads: [] };
+    if (out.verdict === 'partial') return { result: null, leads: picked };
+
+    if (out.verdict === 'direct') {
+      const c = picked[0];
+      if (!c.questions.some((x) => hashQuestion(x) === hashQuestion(q))) {
+        await kb.saveCard({ ...c, file: '', questions: [...c.questions, q].slice(-12) } as Card, `kb: add question alias to ${c.id}`);
+      }
+      if (freshness(kb, c) === 'stale') void this.revalidate(c.id).catch(() => undefined);
+      return { result: { status: 'done', step: 'S1', card: { ...c, file: '' } as Card, persisted: true }, leads: [] };
+    }
+    const r = await this.stepS1(q, picked, project); // compose: adapt / combine the chosen cards
+    return r ? { result: r, leads: [] } : { result: null, leads: picked };
+  }
+
+  // ---------------- agent search (replaces S1 + S2 when enabled) ----------------
+
+  /** The agent can read every card and source file, so it only runs for a worker that may see every project present. */
+  private agentAllowed(worker: Worker): boolean {
+    const kb = this.kb;
+    if (!kb.settings.get('agent_search')) return false;
+    const rows = kb.db.prepare("SELECT project FROM cards UNION SELECT project FROM sources").all() as Row[];
+    return rows.every((r) => !r.project || r.project === 'shared' || worker.projects.includes(String(r.project)));
+  }
+
+  private agentRoots(): { dir: string; sourceId: string; type: string }[] {
+    const kb = this.kb;
+    const out: { dir: string; sourceId: string; type: string }[] = [];
+    for (const r of kb.db.prepare('SELECT id, type, location FROM sources WHERE enabled = 1 AND last_sync IS NOT NULL').all() as Row[]) {
+      const id = String(r.id);
+      const dir = r.type === 'dir' ? String(r.location) : path.join(kb.cfg.dataDir, 'mirrors', id);
+      if (fs.existsSync(dir)) out.push({ dir: fs.realpathSync(dir), sourceId: id, type: String(r.type) });
+    }
+    return out;
+  }
+
+  private async stepAgent(q: string, cands: StoredCard[], worker: Worker, project: string): Promise<ResearchResult | null> {
+    const kb = this.kb;
+    fs.mkdirSync(path.join(kb.cfg.root, 'cards'), { recursive: true }); // a fresh install has no cards yet
+    const cardsDir = fs.realpathSync(path.resolve(kb.cfg.root));
+    const roots = this.agentRoots();
+    const hits = hasAnyChunks(kb) ? await searchChunks(kb, q, worker.projects, 6) : [];
+    const leads = [
+      ...cands.map((c) => `card ${cardFile(kb, cardsDir, c.id)}  (${c.l0.slice(0, 100)})`),
+      ...hits.map((h) => `source file ${path.join(roots.find((r) => r.sourceId === h.sourceId)?.dir ?? '', h.path)}  (${h.heading})`),
+    ];
+    const prompt = agentPrompt({ question: q, projects: worker.projects, cardsDir, roots, leads });
+    let out: SynthOut | null = null;
+    for (let attempt = 0; attempt < 2 && !out; attempt++) {
+      const res = await kb.llm.run({
+        purpose: 'agent-search', prompt, system: SYSTEM, model: kb.settings.get('model_synth') || undefined,
+        tools: AGENT_TOOLS, cwd: cardsDir, addDirs: roots.map((r) => r.dir), timeoutMs: kb.settings.get('agent_timeout_ms'),
+      });
+      try {
+        out = parseWith(SynthSchema, res.text);
+      } catch (e) {
+        if (!(e instanceof BadLlmOutput)) throw e;
+      }
+    }
+    if (!out?.sufficient || !out.l0.trim()) return null;
+
+    const sources: Source[] = [];
+    const cardIds: string[] = [];
+    const types: string[] = [];
+    for (const c of out.citations) {
+      let abs = path.resolve(c.ref);
+      let text: string;
+      try {
+        abs = fs.realpathSync(abs); // symlinks cannot lead out of the allowed folders
+        text = fs.readFileSync(abs, 'utf8');
+      } catch {
+        continue;
+      }
+      if (c.quote && !quoteAppears(c.quote, text)) continue; // fabricated/paraphrased quote: not trusted
+      if (abs.startsWith(cardsDir + path.sep)) {
+        const id = path.basename(abs, '.md');
+        if (getCard(kb, id, worker.projects)) cardIds.push(id);
+        continue;
+      }
+      const root = roots.find((r) => abs.startsWith(r.dir + path.sep));
+      if (!root) continue; // outside everything the agent was allowed to use
+      const rel = path.relative(root.dir, abs).split(path.sep).join('/');
+      const f = kb.db.prepare('SELECT hash FROM files WHERE source_id = ? AND path = ?').get(root.sourceId, rel) as Row | undefined;
+      sources.push({ source_id: root.sourceId, path: rel, ...(f ? { hash: String(f.hash) } : {}), ...(c.quote ? { quote: c.quote.slice(0, 300) } : {}) });
+      types.push(root.type);
+    }
+    const cited = cardIds.map((id) => getCard(kb, id, worker.projects)).filter(Boolean) as StoredCard[];
+    if (!sources.length && !cited.length) return null;
+    const projects = [project, ...cited.map((c) => c.project), ...sources.map((s) => this.sourceMeta(s.source_id!).project)];
+    const scope = scopeOf(projects);
+    const origin = sources.length ? (types[0] === 'git' ? 'repo' : types[0] === 'web' ? 'web' : 'doc') : 'internal';
+    const r = await this.makeCard(q, out, {
+      origin,
+      project: scope.project,
+      save: scope.ok,
+      sources: mergeSources([sources, ...cited.map((c) => c.sources)]),
+      contributors: [...new Set(cited.flatMap((c) => c.contributors))],
+      confidenceCap: sources.length ? 0.9 : Math.max(...cited.map((c) => c.confidence)),
+    });
+    return { ...r, step: sources.length ? 'S2' : 'S1' };
   }
 
   // ---------------- S1: internal cards ----------------

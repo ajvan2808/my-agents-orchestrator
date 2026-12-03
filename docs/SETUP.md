@@ -89,9 +89,17 @@ Chạy lâu dài (tự khởi động, tự restart): dùng `infra/service/kb-ga
 
 Mở `http://127.0.0.1:8787/dashboard`, nhập `KB_ADMIN_TOKEN`.
 
+0. **Project → khai báo hồ sơ dự án** (làm đầu tiên). Orchestrator này giữ tri thức của **đúng một dự án**; hồ sơ nói dự án đó là gì và khi nào worker nên / không nên hỏi kho. Điền:
+   - *Tên* và *Mô tả ngắn* (dự án làm gì, gồm repo/thành phần nào);
+   - *Dùng kho khi…*: mỗi dòng một tình huống thuộc dự án ("hỏi về kiến trúc module X", "quy ước đặt tên API");
+   - *KHÔNG dùng kho khi…*: mỗi dòng một tình huống ngoài dự án ("việc thuộc repo web-frontend", "câu hỏi về framework công khai").
+
+   Nên viết cụ thể: agent so khớp prompt với các dòng này để quyết định có gọi kho hay không. Giới hạn: tên 60 ký tự, mô tả 600, tối đa 12 dòng mỗi danh sách, mỗi dòng 200 ký tự. Xem trước ngay trong trang ("Worker sẽ nhận được"). Chưa khai báo thì worker nhận hướng dẫn chung "kho tri thức của team".
 1. **Workers → tạo worker** cho từng người: nhập tên (`[A-Za-z0-9_.-]`) và danh sách project họ được xem
    (để trống = chỉ thấy tri thức `shared`). Copy **token** ngay, nó chỉ hiện một lần. Gửi riêng cho từng người.
-2. **Sources → thêm nguồn tri thức (S2)** nếu có:
+2. **Tài liệu → tải tài liệu lên** (cách đơn giản nhất để đưa kiến thức vào kho): chọn file bất kỳ (md, txt, pdf, docx, xlsx, pptx, code, ảnh, zip; tối đa 100 MB mỗi file) và project. Orchestrator đọc file ở nền, lưu thành card, đồng thời lập chỉ mục để tìm kiếm ngay. Cột *Trạng thái*: `chờ đọc` → `agent đang đọc…` → `đã lưu` (có card) / `chỉ tìm kiếm` (chưa tạo được card; xem ghi chú) / `lỗi` (bấm *Đọc lại*). Xoá tài liệu thì xoá card và chỉ mục sinh ra từ nó. Cần `unzip` (docx/pptx/xlsx/zip) và tuỳ chọn `pdftotext` (pdf) trên máy chủ.
+   Kiến thức còn đến từ kết quả worker nộp (`publish_result`, xem mục Curate).
+2b. **Sources → thêm nguồn tri thức (S2)** nếu cần đọc cả repo/thư mục lớn hoặc website:
    | Loại | Vị trí | Ghi chú |
    |---|---|---|
    | `git` | URL hoặc đường dẫn repo | clone nông vào `KB_DATA/mirrors`; repo riêng cần `git` đã có quyền truy cập trên máy này |
@@ -106,6 +114,12 @@ Mở `http://127.0.0.1:8787/dashboard`, nhập `KB_ADMIN_TOKEN`.
    | `s3_enabled` | true | cho phép hỏi ngược worker |
    | `s4_enabled` | true | cho phép trả lời từ kiến thức nền (nhãn "chưa kiểm chứng", confidence ≤ 0.4, TTL 7 ngày) |
    | `s4_web` | false | cho S4 dùng WebSearch/WebFetch (chưa kiểm chứng với CLI thật) |
+   | `agent_search` | true | agent tự đọc/grep card và nguồn để trả lời (thay cho S1+S2 theo BM25/vector); chỉ chạy khi worker xem được mọi project có trong kho |
+   | `router_enabled` | true | trước khi tìm, một lần gọi LLM nhẹ so khớp câu hỏi với các card (`direct` / `compose` / `partial` / `none`) |
+   | `router_max_cards` | 60 | số card đưa cho router xem; kho lớn hơn thì chỉ đưa các card giống câu hỏi nhất |
+   | `t1_direct` | false | bật = trả thẳng theo độ giống BM25/vector khi khớp (rẻ, kém chính xác hơn router) |
+   | `agent_timeout_ms` | 240000 | thời gian tối đa cho một lần agent tìm |
+   | `upload_max_cards`, `upload_timeout_ms` | 15, 600000 | số card tối đa và thời gian tối đa khi agent đọc một tài liệu tải lên |
    | `model_synth`, `model_research`, `model_curate` | trống = mặc định của CLI | đặt `haiku` / `sonnet` để chọn model theo từng việc |
    | `cli_concurrency` | 2 | số tiến trình `claude` chạy cùng lúc; giữ nhỏ nếu dùng gói thuê bao |
    | `probe_max_workers`, `probe_max_tokens`, `probe_wait_ms`, `probe_deadline_ms` | 3, 300, 20000, 60000 | giới hạn hỏi ngược |
@@ -173,7 +187,7 @@ node worker-kit/kb.mjs add ~/work/billing --project billing \
 | Lệnh | Việc làm |
 |---|---|
 | `kb.mjs init --url … [--token …] [--agent …] [--no-save-token]` | lưu cấu hình; `--no-save-token` thì dùng biến `KB_TOKEN` mỗi lần |
-| `kb.mjs add <thư mục> [--project P] [--topic "…"] [--agent claude,codex,agy\|auto] [--share] [--no-rules] [--centralize] [--block-web] [--token-in-config] [--dry-run]` | đăng ký và cài cho thư mục (chạy lại để thêm agent hoặc đổi cờ; không nhân đôi) |
+| `kb.mjs add <thư mục> [--project P] [--topic "…"] [--agent claude,codex,agy\|auto] [--with-rules] [--no-rules] [--share] [--centralize] [--block-web] [--token-in-config] [--dry-run]` | đăng ký và cài cho thư mục (chạy lại để thêm agent hoặc đổi cờ; không nhân đôi) |
 | `kb.mjs list [--json]` | các thư mục đang dùng orchestrator, agent, project, phạm vi |
 | `kb.mjs doctor` | kiểm tra gateway, token, quyền với từng project, và từng thư mục (file còn đủ không, agent còn trên PATH không); thoát mã 1 nếu có vấn đề |
 | `kb.mjs sync [--dry-run]` | áp dụng lại cho mọi thư mục (sau khi đổi URL/token, nâng cấp agent, hoặc sửa hỏng) |
@@ -184,8 +198,9 @@ node worker-kit/kb.mjs add ~/work/billing --project billing \
   và mọi thứ nó nộp lên thuộc về project đó, dù agent truyền tham số gì. Token phải được cấp project này (nếu không: 403).
 - `--topic`: phạm vi bằng lời, ghi vào skill và quy tắc để agent biết khi nào **không** gọi kho. Không có thì dùng tên project.
 - `--agent`: `claude`, `codex`, `agy`, danh sách, hoặc `auto` (mọi agent tìm thấy trên PATH; mặc định).
-- `--share`: ghi quy tắc/skill thành file bình thường của dự án để cả team commit (mặc định là file cá nhân, giấu khỏi git).
-- `--no-rules`: không sửa `CLAUDE.md`/`AGENTS.md`.
+- `--with-rules`: **thêm** skill `kb-research` và khối quy tắc vào thư mục dự án. **Mặc định không có** vì không cần (xem "Hướng dẫn mà agent nhận được"). Lựa chọn được nhớ cho thư mục đó; `sync` giữ nguyên chế độ.
+- `--no-rules`: quay lại chế độ mặc định và **gỡ** skill/khối quy tắc đã cài trước đó (nội dung riêng của bạn trong `AGENTS.md`/`CLAUDE.md` được giữ).
+- `--share` (cùng `--with-rules`): ghi quy tắc/skill thành file bình thường của dự án để cả team commit (mặc định là file cá nhân, giấu khỏi git).
 - `--centralize`: quy tắc chặt hơn ("không tự web-search cho câu hỏi thuộc phạm vi").
 - `--block-web`: chặn hẳn công cụ web của agent cho **mọi** prompt trong thư mục (Claude: deny `WebSearch`/`WebFetch`; agy không hỗ trợ; Codex ở phạm vi thư mục chưa hỗ trợ).
 - `--token-in-config` (Codex): ghi token vào `.codex/config.toml` thay vì biến môi trường (chmod 600). **Chưa kiểm chứng với Codex thật.**
@@ -198,14 +213,14 @@ Mỗi agent được cài như sau (đường dẫn tính từ thư mục dự �
 | | Claude Code | Codex | Antigravity (agy) |
 |---|---|---|---|
 | MCP server `kb` | `claude mcp add --scope local` chạy trong `<dir>` (riêng tư, theo thư mục, không nằm trong repo) | `<dir>/.codex/config.toml` (**chỉ được đọc khi dự án đã tin cậy**) | `<dir>/.agents/mcp_config.json` (chmod 600) |
-| Quy tắc (khối `kb-worker-kit:begin/end`) | `CLAUDE.local.md` (cá nhân; `CLAUDE.md` nếu `--share`) | `AGENTS.md` | `AGENTS.md` |
-| Skill `kb-research` | `<dir>/.claude/skills/` | `<dir>/.agents/skills/` | `<dir>/.agents/skills/` |
+| Quy tắc (khối `kb-worker-kit:begin/end`), **chỉ với `--with-rules`** | `CLAUDE.local.md` (cá nhân; `CLAUDE.md` nếu `--share`) | `AGENTS.md` | `AGENTS.md` |
+| Skill `kb-research`, **chỉ với `--with-rules`** | `<dir>/.claude/skills/` | `<dir>/.agents/skills/` | `<dir>/.agents/skills/` |
 | Cho phép tool không hỏi | `<dir>/.claude/settings.local.json`: `mcp__kb__*` | (Codex có thể hỏi xác nhận lần đầu) | `~/.gemini/antigravity-cli/settings.json`: `mcp(kb/*)` (cấp người dùng; agy không có file quyền theo workspace, luật chỉ có tác dụng khi có server tên `kb`) |
 | Token ở đâu | trong cấu hình MCP riêng tư của Claude | **biến môi trường `KB_TOKEN`** (không ghi file) | chữ thường trong `.agents/mcp_config.json` |
 | Giấu khỏi git (`.git/info/exclude`) | `settings.local.json`, `CLAUDE.local.md`, skill | `.codex/config.toml`, skill | `mcp_config.json` (và `.bak`), skill |
 
 Các file chứa token hoặc chỉ của riêng bạn được thêm vào `.git/info/exclude` của repo (không đụng `.gitignore` của team), kể cả file sao lưu `.bak`.
-`AGENTS.md` là file chung của dự án nên **không** bị giấu; hãy xem `git diff` trước khi commit (hoặc dùng `--no-rules`).
+Mặc định không có file nào của team bị sửa (agy chỉ có thêm file quy tắc cá nhân `.agents/rules/kb.md`, giấu khỏi git; sau khi quản trị sửa hồ sơ, chạy `kb sync` để cập nhật). Nếu bạn dùng `--with-rules`, `AGENTS.md` là file chung của dự án nên **không** bị giấu: hãy xem `git diff` trước khi commit.
 
 Lưu ý riêng:
 - **Codex:** (1) đặt `export KB_TOKEN=<token>` trong shell dùng để chạy Codex (`~/.zshrc`/`~/.bashrc`); ứng dụng mở ngoài shell sẽ không thấy biến và MCP báo 401.
@@ -213,6 +228,25 @@ Lưu ý riêng:
   `[projects."<đường-dẫn-THẬT>"]` với `trust_level = "trusted"` (lệnh `add` in sẵn đoạn này; trên macOS `/var/...` phải ghi là `/private/var/...`). Công cụ **không tự cấp trust** thay bạn.
 - **agy:** lần đầu chạy trong thư mục, chấp nhận tin cậy thư mục đó.
 - Nhiều agent trong cùng một thư mục dùng chung một khối `AGENTS.md` và một skill; `kb remove --agent X` giữ lại phần agent còn lại cần.
+
+#### Hướng dẫn mà agent nhận được (sinh từ hồ sơ dự án)
+
+Nguồn duy nhất là hồ sơ trên dashboard (tab Project). Nó đến agent qua **chính kết nối MCP**, không cần file nào:
+
+| Lớp | Nằm ở đâu | Khi nào cập nhật |
+|---|---|---|
+| **Server instructions** (mặc định) | trường `instructions` trong bắt tay MCP: Claude Code đưa vào system prompt, client khác hiển thị cho model | ngay ở kết nối MCP kế tiếp |
+| **Mô tả công cụ `ask`** (mặc định) | nêu phạm vi và "KHÔNG dùng cho câu hỏi chung hoặc dự án khác" | ngay ở kết nối kế tiếp |
+| **Ngữ cảnh thư mục** (có sẵn) | agent chạy trong thư mục dự án nên biết đang làm dự án nào; kb chỉ có mặt ở thư mục đã đăng ký | — |
+| Skill `kb-research` + khối quy tắc (**tuỳ chọn**, `--with-rules`) | file trong thư mục dự án, có mục "Khi nào dùng / KHÔNG dùng" lấy từ hồ sơ | khi worker chạy `kb add`/`kb sync` |
+
+Đã đo bằng Claude Code (haiku) trong thư mục Temenos với hồ sơ một dòng: chỉ MCP (không file) cho kết quả như khi có skill và quy tắc (5/5 prompt đúng, gồm 2 prompt thuộc dự án và 3 prompt không liên quan). Không có hồ sơ thì agent bỏ sót một câu hỏi thuộc dự án nhưng không nêu tên dự án (mô tả công cụ chung chung nên nó coi là kiến thức phổ thông): vì vậy nên khai báo ít nhất tên và một dòng mô tả. Với agy thì chỉ MCP **không đủ** (đo trong cùng thư mục: 0 lần gọi kb cho 2 prompt thuộc dự án), nên chế độ mặc định ghi thêm một file quy tắc cá nhân `<dir>/.agents/rules/kb.md` (`trigger: always_on`, giấu khỏi git; `--scope user`: `~/.gemini/config/rules/kb.md`); có file này agy gọi kb đúng ở 2/2 prompt thuộc dự án. Chưa đo Codex.
+
+Với chế độ mặc định, quản trị sửa hồ sơ là xong. Chỉ khi worker dùng `--with-rules` mới cần `kb sync`; khi đó `kb doctor` so khối quy tắc trong thư mục với hồ sơ hiện tại và báo `✗ … khớp hồ sơ dự án hiện tại` nếu đã cũ.
+Không lấy được hồ sơ (không có token cho agent đó, hoặc gateway tắt) thì `kb` dùng **hồ sơ đã lưu lần trước** thay vì ghi đè file bằng bản chung. Đổi sang orchestrator khác (`kb init --url` mới) thì hồ sơ đã lưu bị bỏ.
+`--topic "…"` chỉ ghi đè câu mô tả phạm vi (các dòng dùng/không dùng vẫn lấy từ hồ sơ); `--topic ""` xoá topic đã lưu.
+
+Đã đo bằng Claude Code (haiku) và agy thật, trong cùng một thư mục dự án và với hồ sơ ở trên: prompt thuộc dự án đi qua kho (gateway ghi nhận +1 yêu cầu); câu hỏi Java chung và câu hỏi về phần bị loại trừ trong hồ sơ (`l3-code`, `dsf-upload`) **không** gọi kho. Chưa đo với Codex vì chưa đăng nhập.
 
 ### B3. Kiểm tra
 

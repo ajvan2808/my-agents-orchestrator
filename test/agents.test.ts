@@ -19,7 +19,7 @@ interface Sandbox {
   bin: string;
   log: string;
   logLines(): string[];
-  install(args: string[], o?: { fakes?: string[]; env?: Record<string, string> }): { status: number | null; out: string };
+  install(args: string[], o?: { fakes?: string[]; env?: Record<string, string>; lean?: boolean }): { status: number | null; out: string };
   cleanup(): void;
 }
 
@@ -52,7 +52,9 @@ function sandbox(): Sandbox {
     logLines: () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').filter(Boolean) : []),
     install(args, o = {}) {
       const PATH = [...(o.fakes ?? []).map((n) => fakeDirs[n]), '/usr/bin', '/bin'].join(':');
-      const r = spawnSync(process.execPath, ['worker-kit/install.mjs', ...args], {
+      // most tests exercise the skill/rules files, so they opt in; `lean: true` runs the real default (MCP + permissions only)
+      const withRules = o.lean ? [] : ['--with-rules'];
+      const r = spawnSync(process.execPath, ['worker-kit/install.mjs', ...args, ...withRules], {
         env: { PATH, HOME: home, CODEX_HOME: codexHome, FAKE_LOG: log, ...o.env },
         encoding: 'utf8',
       });
@@ -371,7 +373,7 @@ describe('probe-responder with codex and agy (fake binaries, real gateway)', () 
     it(`${agent}: answers a probe and records usage`, async () => {
       const runner = new MockRunner((req) => (req.purpose === 'synth-s3' ? synthReply({ l0: `Theo ghi chú: cổng 4100 (${agent}).`, citations: [{ ref: 'P1' }] }) : synthReply({ sufficient: false, l0: '' })));
       const env = await testApp({ runner });
-      env.app.kb.settings.setMany({ s4_enabled: false, probe_wait_ms: 8000 });
+      env.app.kb.settings.setMany({ s4_enabled: false, probe_wait_ms: 25000 });
       const srv = await listen(env.app);
       const dir = path.join(env.tmp, 'notes');
       fs.mkdirSync(dir);
@@ -385,7 +387,7 @@ describe('probe-responder with codex and agy (fake binaries, real gateway)', () 
       let child: ChildProcess | null = null;
       try {
         child = spawn(process.execPath, ['worker-kit/probe-responder.mjs', '--agent', agent, '--url', srv.base, '--token', 'tok-bob', '--cwd', dir, '--bin', fakeBin, '--state-dir', state, '--wait-ms', '2000'], { stdio: 'ignore' });
-        await until(() => env.app.kb.lastPoll.has('bob'), 5000);
+        await until(() => env.app.kb.lastPoll.has('bob'), 20000);
         const r = await env.app.service.ask({ question: 'Dịch vụ thanh toán nghe ở cổng nào' }, { name: 'alice', projects: ['alpha'] });
         assert.equal(r.tier, 'S3');
         assert.match(runner.calls.find((c) => c.purpose === 'synth-s3')!.prompt, /cổng của dịch vụ là 4100/i);
@@ -426,7 +428,7 @@ describe('scope text, skill template and project-bound URL', () => {
     assert.match(desc, /Dự án "Billing": API: thanh toán/);
     assert.match(desc, /KHÔNG dùng cho câu hỏi chung/);
     assert.ok(!out.includes('{{'), 'no unreplaced placeholders');
-    assert.match(out, /\*\*Phạm vi của kho này: Dự án "Billing": API: thanh toán\.\*\*/);
+    assert.match(out, /\*\*Kho này chỉ chứa tri thức của MỘT dự án: Dự án "Billing": API: thanh toán\.\*\*/);
   });
   it('mcpUrl binds the project and keeps existing query parameters', () => {
     assert.equal(mcpUrl({ url: URL_ }), URL_);
@@ -505,9 +507,9 @@ describe('install: project scope', () => {
     }
     const s2 = sandbox();
     try {
-      assert.equal(s2.install(['--agent', 'claude', '--dir', s2.proj, '--no-rules', '--no-mcp', '--url', URL_, '--token', TOKEN]).status, 0);
+      assert.equal(s2.install(['--agent', 'claude', '--dir', s2.proj, '--no-mcp', '--url', URL_, '--token', TOKEN], { lean: true }).status, 0);
       assert.ok(!fs.existsSync(path.join(s2.proj, 'CLAUDE.local.md')) && !fs.existsSync(path.join(s2.proj, 'CLAUDE.md')));
-      assert.ok(fs.existsSync(path.join(s2.proj, '.claude/skills/kb-research/SKILL.md')));
+      assert.ok(!fs.existsSync(path.join(s2.proj, '.claude/skills')), 'lean: no skill either');
     } finally {
       s2.cleanup();
     }
@@ -633,6 +635,102 @@ describe('install: project scope', () => {
       assert.equal(r.status, 0, r.out);
       assert.ok(fs.existsSync(path.join(s.proj, '.agents/mcp_config.json')));
       assert.ok(!fs.existsSync(path.join(s.proj, '.git')));
+    } finally {
+      s.cleanup();
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------
+// Lean default: only the MCP connection and its permissions. The profile reaches the agent through the MCP server's own
+// instructions and the folder it runs in already says which project it is in (measured with Claude Code).
+
+describe('backups', () => {
+  it('keeps the file as it was before the kit first touched it, and does not copy the kit’s own output over it', () => {
+    const s = sandbox();
+    try {
+      const f = path.join(s.proj, '.claude/settings.local.json');
+      fs.mkdirSync(path.dirname(f), { recursive: true });
+      const original = JSON.stringify({ model: 'haiku', permissions: { allow: ['Bash(ls)'] } });
+      fs.writeFileSync(f, original);
+      const args = ['--agent', 'claude', '--dir', s.proj, '--url', URL_, '--token', TOKEN];
+      for (let i = 0; i < 3; i++) assert.equal(s.install(args, { fakes: ['claude'], lean: true }).status, 0);
+      assert.equal(read(`${f}.bak`), original, 'the original survives repeated runs');
+      assert.ok(JSON.parse(read(f)).permissions.allow.includes('mcp__kb__ask'));
+    } finally {
+      s.cleanup();
+    }
+  });
+});
+
+describe('install: lean default (MCP + permissions only)', () => {
+  const rel = (base: string, files: string[]) => files.map((f) => path.relative(base, f)).filter((f) => !f.startsWith('.git/')).sort();
+
+  it('project scope writes only the connection files and nothing the team could see or commit', () => {
+    const s = sandbox();
+    try {
+      gitInit(s.proj);
+      const r = s.install(['--agent', 'claude,codex,agy', '--dir', s.proj, '--project', 'billing', '--url', URL_, '--token', TOKEN], { fakes: ['claude', 'codex', 'agy'], lean: true });
+      assert.equal(r.status, 0, r.out);
+      assert.deepEqual(rel(s.proj, allFiles(s.proj)), ['.agents/mcp_config.json', '.agents/rules/kb.md', '.claude/settings.local.json', '.codex/config.toml']);
+      assert.match(read(path.join(s.proj, '.agents/rules/kb.md')), /^---\ntrigger: always_on\n---\n/);
+      assert.ok(!fs.existsSync(path.join(s.proj, 'AGENTS.md')), 'the team’s AGENTS.md is not touched');
+      assert.equal(git(s.proj, 'status', '--porcelain').trim(), '', 'git sees nothing at all');
+      const ex = excludeOf(s.proj);
+      for (const f of ['.claude/settings.local.json', '.codex/config.toml', '.agents/mcp_config.json', '.agents/rules/kb.md']) assert.ok(ex.includes(f), f);
+      assert.ok(!ex.includes('kb-research') && !ex.includes('CLAUDE.local.md'), 'no entries for files that are not written');
+      // the connection itself is complete
+      const lines = s.logLines();
+      assert.ok(lines.some((l) => l.startsWith('claude mcp add') && l.includes('?project=billing')));
+      assert.ok(JSON.parse(read(path.join(s.proj, '.claude/settings.local.json'))).permissions.allow.includes('mcp__kb__ask'));
+      assert.match(read(path.join(s.proj, '.codex/config.toml')), /\[mcp_servers\.kb\]/);
+      assert.match(read(path.join(s.proj, '.agents/mcp_config.json')), /serverUrl/);
+      assert.deepEqual(rel(s.home, allFiles(s.home)), ['.gemini/antigravity-cli/settings.json'], 'only the agy permission rule is global');
+    } finally {
+      s.cleanup();
+    }
+  });
+
+  it('user scope: no skill, no CLAUDE.md / AGENTS.md, only permissions and the MCP registration', () => {
+    const s = sandbox();
+    try {
+      const r = s.install([...U, '--agent', 'claude,codex,agy', '--url', URL_, '--token', TOKEN], { fakes: ['claude', 'codex', 'agy'], lean: true });
+      assert.equal(r.status, 0, r.out);
+      const files = rel(s.home, allFiles(s.home));
+      assert.deepEqual(files, ['.claude/settings.json', '.gemini/antigravity-cli/settings.json', '.gemini/config/rules/kb.md']);
+      assert.deepEqual(fs.readdirSync(s.codexHome), [], 'nothing in CODEX_HOME');
+      assert.ok(s.logLines().some((l) => l.startsWith('codex mcp add')) && s.logLines().some((l) => l.startsWith('agy mcp add')));
+    } finally {
+      s.cleanup();
+    }
+  });
+
+  it('switching modes: --with-rules adds the skill and rules, lean removes them again and leaves the user’s own content', () => {
+    const s = sandbox();
+    try {
+      gitInit(s.proj);
+      fs.writeFileSync(path.join(s.proj, 'AGENTS.md'), '# Team rules\n\n- be nice\n');
+      fs.writeFileSync(path.join(s.proj, 'CLAUDE.local.md'), '# my notes\n');
+      const args = ['--agent', 'claude,codex,agy', '--dir', s.proj, '--url', URL_, '--token', TOKEN];
+      const fakes = ['claude', 'codex', 'agy'];
+      assert.equal(s.install(args, { fakes }).status, 0);
+      assert.match(read(path.join(s.proj, 'AGENTS.md')), /kb-worker-kit:begin/);
+      assert.match(read(path.join(s.proj, 'CLAUDE.local.md')), /# my notes[\s\S]*kb-worker-kit:begin/);
+      assert.ok(fs.existsSync(path.join(s.proj, '.claude/skills/kb-research/SKILL.md')) && fs.existsSync(path.join(s.proj, '.agents/skills/kb-research/SKILL.md')));
+
+      assert.equal(s.install(args, { fakes, lean: true }).status, 0);
+      assert.equal(read(path.join(s.proj, 'AGENTS.md')), '# Team rules\n\n- be nice\n', 'only the block was removed');
+      assert.equal(read(path.join(s.proj, 'CLAUDE.local.md')), '# my notes\n');
+      assert.ok(!fs.existsSync(path.join(s.proj, '.claude/skills')) && !fs.existsSync(path.join(s.proj, '.agents/skills')), 'skills removed');
+      assert.ok(fs.existsSync(path.join(s.proj, '.agents/mcp_config.json')) && fs.existsSync(path.join(s.proj, '.codex/config.toml')), 'the connection stays');
+      assert.ok(fs.existsSync(path.join(s.proj, '.agents/rules/kb.md')), 'agy keeps its personal rule file in lean mode');
+
+      const snapshot = Object.fromEntries(allFiles(s.proj).filter((f) => !f.includes('/.git/')).map((f) => [f, read(f)]));
+      assert.equal(s.install(args, { fakes, lean: true }).status, 0);
+      for (const [f, c] of Object.entries(snapshot)) assert.equal(read(f), c, `${f} unchanged by a second lean run`);
+
+      assert.equal(s.install(args, { fakes }).status, 0, 'and back again');
+      assert.match(read(path.join(s.proj, 'AGENTS.md')), /Team rules[\s\S]*kb-worker-kit:begin/);
     } finally {
       s.cleanup();
     }

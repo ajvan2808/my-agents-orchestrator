@@ -12,7 +12,8 @@
 //                       and everything it publishes belongs to it. The token must have access to the project.
 //   --topic "<text>"    what the kb covers. Written into the skill/rules so the agent skips the kb for unrelated prompts.
 //   --share             write rules/skill as normal project files meant to be committed (default: personal files that are
-//                       kept out of git via .git/info/exclude).  --no-rules  do not touch CLAUDE.md/AGENTS.md at all.
+//                       kept out of git via .git/info/exclude).  --with-rules  ALSO write the skill and a rules block (CLAUDE.local.md / AGENTS.md);
+//                       by default only the MCP connection and its permissions are installed.
 //
 //   --scope user        old behaviour: install globally, the kb tools are available in every project.
 //   --agent <claude|codex|agy|auto|generic|a,b>   (default claude)
@@ -26,6 +27,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { fetchProfile } from './lib/profile.mjs';
 import { AGENT_IDS, INSTALLERS, UNINSTALLERS, detectAgents, makeIo, renderSkill, scopeText } from './lib/agents.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -41,7 +43,7 @@ const usage = () =>
     'usage: node worker-kit/install.mjs --agent <claude|codex|agy|auto|generic|a,b> --dir <project dir> [--project <kb project>] [--topic "<scope>"]\n' +
       '                                   --url <https://host/mcp> --token <token>\n' +
       '       (global install instead of per-project: --scope user)\n' +
-      '       [--share] [--no-rules] [--centralize] [--block-web] [--no-mcp] [--token-in-config] [--dry-run] [--claude-dir <dir>] [--codex-dir <dir>]',
+      '       [--with-rules] [--share] [--centralize] [--block-web] [--no-mcp] [--token-in-config] [--dry-run] [--claude-dir <dir>] [--codex-dir <dir>]',
   );
 
 if (flag('help')) {
@@ -107,12 +109,16 @@ const ctx = {
   kbProject: opt('project'),
   topic: opt('topic'),
   share: flag('share'),
-  noRules: flag('no-rules'),
+  withRules: flag('with-rules'), // default: MCP + permissions only; the profile reaches the agent through the MCP server's instructions
   centralize: flag('centralize'),
   blockWeb: flag('block-web'),
   claudeDir: opt('claude-dir') ? path.resolve(opt('claude-dir')) : undefined,
   codexDir: opt('codex-dir') ? path.resolve(opt('codex-dir')) : undefined,
 };
+const pf = await fetchProfile(url, token);
+ctx.profile = pf.profile;
+ctx.profileUnknown = !!pf.error && pf.error !== 'no url/token';
+if (pf.profile) console.log(`Hồ sơ dự án từ orchestrator: "${pf.profile.name}"`);
 ctx.skill = renderSkill(fs.readFileSync(path.join(here, 'skills/kb-research/SKILL.md'), 'utf8'), ctx);
 console.log(scope === 'project' ? `Cài theo dự án: ${dir ?? '(generic)'}${ctx.kbProject ? `  ·  KB project: ${ctx.kbProject}` : ''}` : 'Cài toàn cục (--scope user): kb có mặt ở mọi dự án.');
 console.log(`Phạm vi của kb: ${scopeText(ctx)}`);
