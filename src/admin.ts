@@ -108,7 +108,7 @@ export async function handleAdmin(kb: Kb, svc: Service, req: http.IncomingMessag
       break;
 
     case 'network':
-      return send(res, 200, { host: kb.cfg.host, port: kb.cfg.port, tls: !!(kb.cfg.tlsCert && kb.cfg.tlsKey), urls: publishedUrls(kb.cfg) });
+      return send(res, 200, { host: kb.cfg.host, port: kb.cfg.port, tls: !!(kb.cfg.tlsCert && kb.cfg.tlsKey), urls: publishedUrls(kb.cfg), projects: (kb.db.prepare("SELECT project FROM cards UNION SELECT project FROM sources").all() as Row[]).map((r) => String(r.project)).filter((p) => p && p !== 'shared') });
 
     case 'stats':
       return send(res, 200, stats(kb, num(q.get('days') ?? undefined, 7)));
@@ -228,7 +228,7 @@ export async function handleAdmin(kb: Kb, svc: Service, req: http.IncomingMessag
       break;
 
     case 'requests':
-      return send(res, 200, kb.db.prepare('SELECT id, ts, worker, question, tier, card_id, latency_ms, tokens_out, status FROM requests_log ORDER BY id DESC LIMIT ?').all(Math.min(num(q.get('limit') ?? undefined, 50), 500)));
+      return send(res, 200, kb.db.prepare('SELECT id, ts, worker, question, tier, card_id, latency_ms, tokens_out, status, trace FROM requests_log ORDER BY id DESC LIMIT ?').all(Math.min(num(q.get('limit') ?? undefined, 50), 500)));
 
     case 'inbox':
       return send(res, 200, inboxFiles(kb));

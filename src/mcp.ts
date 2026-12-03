@@ -4,6 +4,18 @@ import type { Worker } from './config';
 import { type Profile, USAGE, guidelineOf, scopeOf } from './profile';
 import type { AskResult, Service } from './service';
 
+export function reuseText(t: NonNullable<AskResult['reuse']>): string {
+  const ids = t.cards.join(', ');
+  switch (t.reuse) {
+    case 'exact': return `CÓ, câu hỏi trùng nguyên văn câu đã có (card ${ids}), không tốn LLM`;
+    case 'similar': return `CÓ, khớp theo độ giống với card ${ids} (không qua router)`;
+    case 'reused': return `CÓ, router xác nhận card ${ids} đã trả lời đúng ý; cách hỏi mới đã được ghi vào card`;
+    case 'adapted': return `MỘT PHẦN, viết lại từ card ${ids} cho đúng câu hỏi (lưu thành card mới)`;
+    case 'guided': return `KHÔNG trả thẳng: card ${ids} chỉ liên quan một phần nên chỉ làm gợi ý, đã tìm lại trong nguồn${t.reason ? ` (${t.reason})` : ''}`;
+    default: return `KHÔNG, chưa có card nào phù hợp, đã tìm mới từ nguồn${t.router ? ` (router: ${t.router})` : ''}`;
+  }
+}
+
 export function formatAsk(r: AskResult): string {
   if (r.status === 'pending') {
     return [`ĐANG XỬ LÝ (request_id=${r.request_id}).`, r.note ?? '', 'Gọi await_answer(request_id) để lấy kết quả.'].filter(Boolean).join('\n');
@@ -20,6 +32,8 @@ export function formatAsk(r: AskResult): string {
   const unverified = r.origin === 'model_knowledge' || r.origin === 'worker_probe' || r.origin === 'web';
   return [
     `[${r.tier} · confidence ${r.confidence} · ${r.freshness}${r.freshness === 'stale' ? ' (có thể đã cũ, kiểm chứng nếu quan trọng; đang được làm mới nền)' : ''}] card=${r.card_id ?? '-'} origin=${r.origin}`,
+    r.reuse ? `Tái sử dụng: ${reuseText(r.reuse)}` : '',
+    r.reuse?.partial ? `LƯU Ý: câu trả lời CHƯA ĐỦ (tìm trong nguồn chỉ ra một phần). Còn thiếu: ${r.reuse.missing ?? 'chưa rõ'}. Dùng phần đã có, tự tìm phần còn lại, rồi nộp kết quả đầy đủ bằng publish_result.` : '',
     unverified ? 'LƯU Ý: thông tin CHƯA ĐƯỢC KIỂM CHỨNG từ nguồn chính thức.' : '',
     '',
     r.answer ?? '',

@@ -184,6 +184,11 @@ export function openDb(file: string): Db {
   if (file !== ':memory:') db.exec('PRAGMA journal_mode = WAL');
   db.exec('PRAGMA foreign_keys = ON');
   db.exec(SCHEMA);
+  try {
+    db.exec('ALTER TABLE requests_log ADD COLUMN trace TEXT'); // how the answer was produced (reuse or fresh); added after the first release
+  } catch {
+    /* column already there */
+  }
   return db;
 }
 

@@ -118,6 +118,7 @@ Mở `http://127.0.0.1:8787/dashboard`, nhập `KB_ADMIN_TOKEN`.
    | `router_enabled` | true | trước khi tìm, một lần gọi LLM nhẹ so khớp câu hỏi với các card (`direct` / `compose` / `partial` / `none`) |
    | `router_max_cards` | 60 | số card đưa cho router xem; kho lớn hơn thì chỉ đưa các card giống câu hỏi nhất |
    | `t1_direct` | false | bật = trả thẳng theo độ giống BM25/vector khi khớp (rẻ, kém chính xác hơn router) |
+   | `neg_cache_agent_min` | 15 | không chạy lại agent tìm cho cùng một câu hỏi trong chừng này phút nếu lần trước không có kết quả hoặc chỉ có một phần (tự xoá khi nguồn đồng bộ lại hoặc có tài liệu mới) |
    | `agent_timeout_ms` | 240000 | thời gian tối đa cho một lần agent tìm |
    | `upload_max_cards`, `upload_timeout_ms` | 15, 600000 | số card tối đa và thời gian tối đa khi agent đọc một tài liệu tải lên |
    | `model_synth`, `model_research`, `model_curate` | trống = mặc định của CLI | đặt `haiku` / `sonnet` để chọn model theo từng việc |

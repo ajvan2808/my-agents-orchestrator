@@ -137,6 +137,10 @@ export class Kb {
       .run(key, kind, new Date(Date.now() + minutes * 60_000).toISOString());
   }
 
+  negClear(prefix: string): void {
+    this.db.prepare('DELETE FROM neg_cache WHERE key LIKE ?').run(`${prefix}%`);
+  }
+
   ttlFor(volatility: Card['volatility']): number {
     return this.settings.get(volatility === 'stable' ? 'ttl_stable_days' : volatility === 'fast' ? 'ttl_fast_days' : 'ttl_slow_days');
   }

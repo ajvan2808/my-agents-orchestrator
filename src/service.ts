@@ -5,7 +5,7 @@ import type { Worker } from './config';
 import type { Row } from './db';
 import type { Kb } from './kb';
 import { type StoredCard, getCard, lookup } from './retrieve';
-import { type ResearchResult, Researcher } from './research';
+import { type ResearchResult, Researcher, type Trace } from './research';
 import { RateLimitError } from './runner';
 import type { Source } from './cards';
 
@@ -30,6 +30,8 @@ export interface AskResult {
   sources?: Source[];
   tokens_est: number;
   note?: string;
+  /** How this answer was produced (reuse of an existing card vs fresh research). */
+  reuse?: Trace;
 }
 
 export const approxTokens = (s: string) => Math.ceil(s.length / 4);
@@ -63,17 +65,17 @@ export class Service {
 
   // ---------- request log ----------
 
-  private insertRequest(w: Worker, q: string, tier: Tier, cardId: string | null, t0: number, tokensOut: number, status: string): number {
+  private insertRequest(w: Worker, q: string, tier: Tier, cardId: string | null, t0: number, tokensOut: number, status: string, trace?: Trace): number {
     const r = this.kb.db
-      .prepare('INSERT INTO requests_log (ts, worker, question, tier, card_id, latency_ms, tokens_out, status) VALUES (?,?,?,?,?,?,?,?)')
-      .run(new Date().toISOString(), w.name, q, tier, cardId, performance.now() - t0, tokensOut, status);
+      .prepare('INSERT INTO requests_log (ts, worker, question, tier, card_id, latency_ms, tokens_out, status, trace) VALUES (?,?,?,?,?,?,?,?,?)')
+      .run(new Date().toISOString(), w.name, q, tier, cardId, performance.now() - t0, tokensOut, status, trace ? JSON.stringify(trace) : null);
     return Number(r.lastInsertRowid);
   }
 
-  private updateRequest(id: number, f: { tier: Tier; cardId?: string | null; tokens?: number; status: string; result?: unknown; t0?: number }): void {
+  private updateRequest(id: number, f: { tier: Tier; cardId?: string | null; tokens?: number; status: string; result?: unknown; t0?: number; trace?: Trace }): void {
     this.kb.db
-      .prepare('UPDATE requests_log SET tier = ?, card_id = ?, tokens_out = ?, status = ?, result = ?, latency_ms = COALESCE(? , latency_ms) WHERE id = ?')
-      .run(f.tier, f.cardId ?? null, f.tokens ?? 0, f.status, f.result === undefined ? null : JSON.stringify(f.result), f.t0 === undefined ? null : performance.now() - f.t0, id);
+      .prepare('UPDATE requests_log SET tier = ?, card_id = ?, tokens_out = ?, status = ?, result = ?, latency_ms = COALESCE(? , latency_ms), trace = COALESCE(?, trace) WHERE id = ?')
+      .run(f.tier, f.cardId ?? null, f.tokens ?? 0, f.status, f.result === undefined ? null : JSON.stringify(f.result), f.t0 === undefined ? null : performance.now() - f.t0, f.trace ? JSON.stringify(f.trace) : null, id);
     this.kb.events.emit('request:settled', id);
   }
 
@@ -89,9 +91,10 @@ export class Service {
     if (hit) {
       const answer = clip(levelText(hit.card, depth), maxTokens);
       const tokens = approxTokens(answer);
-      const id = this.insertRequest(w, input.question, hit.tier, hit.card.id, t0, tokens, 'done');
+      const trace: Trace = { reuse: hit.tier === 'T0' ? 'exact' : 'similar', cards: [hit.card.id] };
+      const id = this.insertRequest(w, input.question, hit.tier, hit.card.id, t0, tokens, 'done', trace);
       if (hit.freshness === 'stale') void this.researcher.revalidate(hit.card.id).catch(() => undefined);
-      return this.render(id, hit.tier, hit.card, answer, hit.freshness);
+      return { ...this.render(id, hit.tier, hit.card, answer, hit.freshness), reuse: trace };
     }
 
     const reqId = this.insertRequest(w, input.question, 'PENDING', null, t0, 0, 'pending');
@@ -106,7 +109,7 @@ export class Service {
         return { status: 'pending', tier: 'PENDING', request_id: reqId, answer: null, tokens_est: 0, note: 'Đang research, chưa xong. Gọi await_answer(request_id) sau ít giây.' };
       }
       const settled = this.settle(reqId, r, t0);
-      return this.renderResult(reqId, settled, depth, maxTokens);
+      return this.renderResult(reqId, settled, depth, maxTokens, w);
     } catch (e) {
       clearTimeout(timer);
       return this.fail(reqId, e, t0);
@@ -117,8 +120,8 @@ export class Service {
     if (res.status === 'unknown' && res.pendingProbe) return { res }; // stays 'pending' until a probe answer arrives or the probe expires
     if (res.status === 'done' && res.card) {
       const tier = (res.step ?? 'S1') as Tier;
-      this.updateRequest(reqId, { tier, cardId: res.persisted === false ? null : res.card.id, tokens: approxTokens(res.card.l0), status: 'done', result: res.persisted === false ? { inline: res.card.l0 } : { card_id: res.card.id }, t0 });
-    } else this.updateRequest(reqId, { tier: 'MISS', status: 'done', t0 });
+      this.updateRequest(reqId, { tier, cardId: res.persisted === false ? null : res.card.id, tokens: approxTokens(res.card.l0), status: 'done', result: res.persisted === false ? { inline: res.card.l0 } : { card_id: res.card.id }, t0, trace: res.trace });
+    } else this.updateRequest(reqId, { tier: 'MISS', status: 'done', t0, trace: res.trace });
     return { res };
   }
 
@@ -131,12 +134,22 @@ export class Service {
     return { status: 'miss', tier: 'MISS', request_id: reqId, answer: null, tokens_est: 0, note: `Lỗi khi research: ${String(e instanceof Error ? e.message : e).slice(0, 200)}` };
   }
 
-  private renderResult(reqId: number, s: { res: ResearchResult }, depth: number, maxTokens: number): AskResult {
+  /** A token without access to the projects that hold the knowledge can only ever miss: say so instead of a bare "not found". */
+  private accessNote(w: Worker): string | undefined {
+    const rows = this.kb.db.prepare("SELECT project FROM cards UNION SELECT project FROM sources").all() as Row[];
+    const hidden = [...new Set(rows.map((r) => String(r.project)).filter((p) => p && p !== 'shared' && !w.projects.includes(p)))];
+    if (!hidden.length) return undefined;
+    return w.projects.length
+      ? `Token "${w.name}" chỉ được xem project: ${w.projects.join(', ')}. Kho còn tri thức ở project khác mà token này không có quyền xem. Nếu đây là dự án của bạn, nhờ quản trị gán thêm project cho token.`
+      : `Token "${w.name}" chưa được gán project nào nên chỉ thấy tri thức dùng chung (shared), trong khi tri thức của kho nằm ở project riêng. Nhờ quản trị tạo lại token với project của dự án (dashboard → Workers).`;
+  }
+
+  private renderResult(reqId: number, s: { res: ResearchResult }, depth: number, maxTokens: number, w?: Worker): AskResult {
     const { res } = s;
     if (res.status === 'unknown' && res.pendingProbe) {
       return { status: 'pending', tier: 'PENDING', request_id: reqId, answer: null, tokens_est: 0, note: 'Chưa có trong kho; đã hỏi đồng nghiệp và đang chờ. Gọi await_answer(request_id, wait_seconds) sau ít phút.' };
     }
-    if (res.status !== 'done' || !res.card) return { status: 'miss', tier: 'MISS', request_id: reqId, answer: null, tokens_est: 0 };
+    if (res.status !== 'done' || !res.card) return { status: 'miss', tier: 'MISS', request_id: reqId, answer: null, tokens_est: 0, reuse: res.trace, note: w ? this.accessNote(w) : undefined };
     const c = res.card;
     const answer = clip(levelText(c, depth), maxTokens);
     return {
@@ -150,6 +163,7 @@ export class Service {
       origin: c.origin,
       sources: c.sources,
       tokens_est: approxTokens(answer),
+      reuse: res.trace,
     };
   }
 
@@ -186,7 +200,7 @@ export class Service {
       const c = getCard(kb, parsed.card_id, w.projects);
       if (c) {
         const answer = clip(levelText(c, depth), maxTokens);
-        return this.render(requestId, String(row.tier) as Tier, c, answer, 'fresh');
+        return { ...this.render(requestId, String(row.tier) as Tier, c, answer, 'fresh'), reuse: row.trace ? (JSON.parse(String(row.trace)) as Trace) : undefined };
       }
     }
     if (parsed?.inline) return { status: 'done', tier: String(row.tier) as Tier, request_id: requestId, answer: clip(parsed.inline, maxTokens), tokens_est: approxTokens(parsed.inline) };

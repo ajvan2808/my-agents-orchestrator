@@ -414,10 +414,16 @@ describe('router: an LLM compares the question with existing cards before any se
     assert.equal(r.tier, 'S1');
     assert.ok(r.card_id);
     assert.deepEqual(env.runner.calls.map((c) => c.purpose), ['route'], 'one cheap call, no agent');
+    assert.equal(r.reuse?.reuse, 'reused', 'the answer says it reused a card');
+    assert.equal(r.reuse?.router, 'direct');
+    assert.deepEqual(r.reuse?.cards, [r.card_id]);
+    const logged = JSON.parse(String((env.app.kb.db.prepare('SELECT trace FROM requests_log WHERE id = ?').get(r.request_id) as { trace: string }).trace));
+    assert.equal(logged.reuse, 'reused', 'and the request log records it for the dashboard');
     assert.deepEqual(env.runner.calls[0].tools, [], 'the router uses no tools');
     env.runner.calls.length = 0;
     const again = await env.app.service.ask({ question: q }, alice);
     assert.equal(again.tier, 'T0');
+    assert.equal(again.reuse?.reuse, 'exact');
     assert.equal(again.card_id, r.card_id);
     assert.equal(env.runner.calls.length, 0);
   });
@@ -428,13 +434,15 @@ describe('router: an LLM compares the question with existing cards before any se
     const r = await env.app.service.ask({ question: 'Chỉ cho tôi riêng phần runtime của orchestrator' }, alice);
     assert.equal(r.status, 'done');
     assert.match(r.answer!, /đã chỉnh/);
+    assert.equal(r.reuse?.reuse, 'adapted');
     assert.deepEqual(env.runner.calls.map((c) => c.purpose), ['route', 'synth-s1']);
   });
 
   it('partial: related cards guide the agent search; none/invalid output falls through to the agent', async () => {
     env.runner.calls.length = 0;
     env.runner.handler = byPurpose({ route: () => route('partial', ['K1']), 'agent-search': () => synthReply({ sufficient: false, l0: '' }) });
-    await env.app.service.ask({ question: 'một câu hỏi chỉ liên quan một phần tới orchestrator xyz' }, alice);
+    const part = await env.app.service.ask({ question: 'một câu hỏi chỉ liên quan một phần tới orchestrator xyz' }, alice);
+    assert.equal(part.reuse?.reuse, 'guided', 'related cards only hinted; nothing was reused as the answer');
     assert.deepEqual(env.runner.calls.map((c) => c.purpose), ['route', 'agent-search']);
     const prompt = env.runner.calls[1].prompt;
     assert.match(prompt, /kb_0001|cards\//);
@@ -442,5 +450,67 @@ describe('router: an LLM compares the question with existing cards before any se
     env.runner.handler = byPurpose({ route: () => 'not json at all', 'agent-search': () => synthReply({ sufficient: false, l0: '' }) });
     await env.app.service.ask({ question: 'hỏi một thứ hoàn toàn khác abc' }, alice);
     assert.ok(env.runner.calls.some((c) => c.purpose === 'agent-search'));
+  });
+});
+
+describe('a token that cannot see the project holding the knowledge', () => {
+  it('misses with an explanation instead of a bare "not found"', async () => {
+    const env = await testApp({ runner: new MockRunner(() => synthReply({ sufficient: false, l0: '' })) });
+    try {
+      env.app.kb.settings.setMany({ s3_enabled: false, s4_enabled: false });
+      const bobNoProject = await env.app.service.ask({ question: 'một câu hỏi bất kỳ không có trong kho' }, bob);
+      assert.equal(bobNoProject.status, 'miss');
+      assert.match(bobNoProject.note ?? '', /chưa được gán project/);
+      const aliceFull = await env.app.service.ask({ question: 'một câu hỏi khác không có trong kho' }, alice);
+      assert.equal(aliceFull.status, 'miss');
+      assert.ok(!aliceFull.note, 'a token with the right project gets no access warning');
+    } finally {
+      env.cleanup();
+    }
+  });
+});
+
+describe('agent search: partial answers and repeated misses', () => {
+  let env: TestEnv;
+  let docs: string;
+  before(async () => {
+    env = await testApp({ runner: new MockRunner() });
+    env.app.kb.settings.setMany({ agent_search: true, router_enabled: false, s3_enabled: false, s4_enabled: false });
+    docs = path.join(env.tmp, 'docs');
+    fs.mkdirSync(docs);
+    fs.writeFileSync(path.join(docs, 'loans.md'), '# Vay\n\nModule vay ngắn hạn dùng AA.ARRANGEMENT, sản phẩm HDB.SHORT.LOAN.\n');
+    upsertSource(env.app.kb, { id: 'docs', type: 'dir', location: docs });
+    await syncSource(env.app.kb, 'docs');
+  });
+  after(() => env.cleanup());
+  const agentCalls = () => env.runner.calls.filter((c) => c.purpose === 'agent-search').length;
+
+  it('what the sources do say is returned, clearly marked incomplete, and not stored as knowledge', async () => {
+    const file = path.join(fs.realpathSync(docs), 'loans.md');
+    env.runner.calls.length = 0;
+    env.runner.handler = byPurpose({ 'agent-search': () => synthReply({ sufficient: false, l0: 'Vay ngắn hạn dùng AA.ARRANGEMENT, sản phẩm HDB.SHORT.LOAN.', missing: 'chưa thấy danh sách ENQUIRY và routine', citations: [{ ref: file, quote: 'Module vay ngắn hạn dùng AA.ARRANGEMENT' }] }) });
+    const before = (env.app.kb.db.prepare('SELECT COUNT(*) n FROM cards').get() as { n: number }).n;
+    const r = await env.app.service.ask({ question: 'vay ngắn hạn gồm module sản phẩm enquiry routine nào' }, alice);
+    assert.equal(r.status, 'done');
+    assert.match(r.answer!, /AA\.ARRANGEMENT/);
+    assert.equal(r.reuse?.partial, true);
+    assert.match(r.reuse?.missing ?? '', /ENQUIRY/);
+    assert.equal((env.app.kb.db.prepare('SELECT COUNT(*) n FROM cards').get() as { n: number }).n, before, 'an incomplete answer is not saved as a card');
+    const again = await env.app.service.ask({ question: 'vay ngắn hạn gồm module sản phẩm enquiry routine nào' }, alice);
+    assert.equal(again.reuse?.partial, true);
+    assert.equal(agentCalls(), 1, 'the same question is not searched again right away');
+  });
+
+  it('nothing found: the search is not repeated for the same question until the sources change', async () => {
+    env.runner.calls.length = 0;
+    env.runner.handler = byPurpose({ 'agent-search': () => synthReply({ sufficient: false, l0: '' }) });
+    const q = 'một câu hỏi hoàn toàn không có trong tài liệu';
+    assert.equal((await env.app.service.ask({ question: q }, alice)).status, 'miss');
+    assert.equal((await env.app.service.ask({ question: q }, alice)).status, 'miss');
+    assert.equal(agentCalls(), 1);
+    fs.writeFileSync(path.join(docs, 'more.md'), '# Thêm\n\nTài liệu mới.\n');
+    await syncSource(env.app.kb, 'docs');
+    await env.app.service.ask({ question: q }, alice);
+    assert.equal(agentCalls(), 2, 'new material clears the "found nothing" memory');
   });
 });

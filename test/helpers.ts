@@ -19,7 +19,7 @@ export class MockRunner implements Runner {
   }
 }
 
-export const synthReply = (o: Partial<{ sufficient: boolean; confidence: number; l0: string; l1: string; l2: string; tags: string[]; aliases: string[]; volatility: string; citations: { ref: string; quote?: string }[] }> = {}) =>
+export const synthReply = (o: Partial<{ sufficient: boolean; confidence: number; l0: string; l1: string; l2: string; tags: string[]; aliases: string[]; volatility: string; missing: string; citations: { ref: string; quote?: string }[] }> = {}) =>
   JSON.stringify({ sufficient: true, confidence: 0.8, l0: 'Đáp án thử nghiệm.', l1: 'Chi tiết thử nghiệm.', l2: '', tags: ['test'], aliases: [], volatility: 'slow', citations: [], ...o });
 
 export interface TestEnv {

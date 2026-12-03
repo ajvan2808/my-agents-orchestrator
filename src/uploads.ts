@@ -150,7 +150,7 @@ export async function saveUpload(kb: Kb, nameIn: string, data: Buffer, projectIn
   const note = await prepare(dir, file);
   const sid = sourceIdOf(project);
   if (!getSource(kb, sid)) upsertSource(kb, { id: sid, type: 'dir', location: uploadsRoot(kb, project), project });
-  await syncSource(kb, sid); // searchable right away
+  await syncSource(kb, sid); // searchable right away (also clears the 'agent found nothing' cache)
   kb.db.prepare('INSERT INTO uploads (id, name, size, project, status, note, created_at) VALUES (?,?,?,?,?,?,?)').run(id, name, data.length, project, 'uploaded', note, new Date().toISOString());
   return toRow(getUpload(kb, id)!);
 }

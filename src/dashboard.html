@@ -49,13 +49,23 @@ let TOKEN = sessionStorage.getItem('kb_admin') || '';
 const TABS = ['Overview','Project','Tài liệu','Cards','Sources','Settings','Workers','Requests','Inbox & Probes'];
 let tab = 'Overview';
 
-function toast(t, bad) { const m = $('#msg'); m.textContent = t; m.style.borderColor = bad ? 'var(--bad)' : 'var(--line)'; m.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => m.style.display = 'none', 4000); }
+function toast(t, bad) { const m = $('#msg'); m.textContent = t; m.style.borderColor = bad ? 'var(--bad)' : 'var(--line)'; m.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => m.style.display = 'none', bad ? 12000 : 4000); }
+// a failed button action (validation error, network error) must never be silent
+window.addEventListener('unhandledrejection', (e) => { toast(String(e.reason?.message || e.reason), true); });
 async function api(method, path, body) {
   const r = await fetch('/admin/api/' + path, { method, headers: { Authorization: 'Bearer ' + TOKEN, 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
   if (r.status === 401) { sessionStorage.removeItem('kb_admin'); TOKEN = ''; boot(); throw new Error('unauthorized'); }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || r.statusText);
   return j;
+}
+const REUSE = { exact: ['ok', 'có (trùng nguyên văn)'], similar: ['ok', 'có (độ giống)'], reused: ['ok', 'có (router xác nhận)'], adapted: ['warn', 'một phần (viết lại từ card)'], guided: ['warn', 'không (card chỉ gợi ý)'], fresh: ['mut', 'không (tìm mới)'] };
+function reuseTag(t) {
+  if (!t) return '<span class="mut">-</span>';
+  let j; try { j = JSON.parse(t); } catch { return '-'; }
+  const [cls, label] = j.partial ? ['warn', 'một phần (chưa đủ)'] : (REUSE[j.reuse] || ['mut', j.reuse]);
+  const tip = [j.partial ? 'còn thiếu: ' + (j.missing || '') : '', j.router ? 'router: ' + j.router : '', j.reason || '', j.cards?.length ? 'card: ' + j.cards.join(', ') : ''].filter(Boolean).join(' · ');
+  return `<span class="${cls}" title="${esc(tip)}">${esc(label)}</span>${j.router ? `<br><span class="mut">router: ${esc(j.router)}${j.cards?.length ? ' · ' + esc(j.cards.join(', ')) : ''}</span>` : ''}`;
 }
 const pct = (x) => (x * 100).toFixed(0) + '%';
 const fmt = (n) => Number(n).toLocaleString();
@@ -161,13 +171,13 @@ const VIEWS = {
     if (busy) { clearTimeout(VIEWS.__poll); VIEWS.__poll = setTimeout(() => { if (tab === 'Tài liệu') render(); }, 4000); }
   },
   async Sources(m) {
-    const list = await api('GET', 'sources');
+    const [list, net] = await Promise.all([api('GET', 'sources'), api('GET', 'network')]);
     m.innerHTML = `<div class="card"><b>Thêm / sửa nguồn (S2)</b>
       <div class="row" style="margin-top:8px">
-        <label>ID<input id="sid" placeholder="repo-core"></label>
+        <label>ID (chữ thường, số, - _)<input id="sid" placeholder="t24-code" title="Chữ hoa sẽ tự đổi thành chữ thường"></label>
         <label>Loại<select id="stype"><option>git</option><option>dir</option><option>web</option></select></label>
         <label style="flex:1;min-width:260px">Vị trí (URL git / đường dẫn tuyệt đối / URL web)<input id="sloc"></label>
-        <label>Project<input id="sproj" value="shared" size="10"></label>
+        <label>Project<input id="sproj" value="${esc((net.projects || [])[0] || 'shared')}" size="10" title="Nên là project của dự án (thường trùng tên project đã cấp cho worker); 'shared' thì mọi worker đều thấy"></label>
         <label>Làm mới (phút, 0=tay)<input id="sref" type="number" value="60" style="width:90px"></label>
         <label>Tối đa trang (web)<input id="spg" type="number" value="50" style="width:90px"></label>
       </div>
@@ -179,7 +189,7 @@ const VIEWS = {
         <td class="mut">${Object.entries(s.stats).map(([k,v])=>k+': '+v).join('<br>')}</td>
         <td><button class="b g" data-a="sync" data-id="${esc(s.id)}">Sync</button> <button class="b g" data-a="tog" data-id="${esc(s.id)}">${s.enabled?'Tắt':'Bật'}</button> <button class="b r" data-a="del" data-id="${esc(s.id)}">Xoá</button></td></tr>`).join('')}</table></div>`;
     $('#sadd').onclick = async () => {
-      await api('POST', 'sources', { id: $('#sid').value.trim(), type: $('#stype').value, location: $('#sloc').value.trim(), project: $('#sproj').value.trim() || 'shared', refresh_min: Number($('#sref').value), max_pages: Number($('#spg').value), allow: $('#sallow').value.split('\n').map(x => x.trim()).filter(Boolean) });
+      await api('POST', 'sources', { id: $('#sid').value.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^[-_]+/, ''), type: $('#stype').value, location: $('#sloc').value.trim(), project: $('#sproj').value.trim() || 'shared', refresh_min: Number($('#sref').value), max_pages: Number($('#spg').value), allow: $('#sallow').value.split('\n').map(x => x.trim()).filter(Boolean) });
       toast('Đã lưu nguồn'); render();
     };
     m.querySelectorAll('button[data-a]').forEach(b => b.onclick = async () => {
@@ -207,9 +217,9 @@ const VIEWS = {
     const addr = netUrls.length
       ? `<div class="card"><b>Địa chỉ gateway cho worker</b>${net.tls ? ' <span class="tag ok">HTTPS</span>' : ' <span class="tag warn">HTTP thường: token đi không mã hoá</span>'}<pre>${esc(netUrls.join('\n'))}</pre><span class="mut">Chỉ cần token worker đúng là gọi được. Địa chỉ đầu tiên là địa chỉ nên dùng.</span></div>`
       : `<div class="card"><b>Địa chỉ gateway cho worker</b><p class="warn">Chưa công bố: gateway chỉ nghe trên máy này (${esc(net.host)}:${net.port}). Bỏ <code>KB_HOST=127.0.0.1</code> (mặc định là nghe mọi giao diện) để máy khác kết nối được.</p></div>`;
-    m.innerHTML = addr + `<div class="card"><b>Tạo worker mới</b><div class="row" style="margin-top:8px"><label>Tên<input id="wn" placeholder="alice"></label><label>Projects (phân tách dấu phẩy)<input id="wp" placeholder="projX,projY"></label><button class="b" id="wa" style="align-self:flex-end">Tạo token</button></div><div id="newtok"></div></div>
+    m.innerHTML = addr + `<div class="card"><b>Tạo worker mới</b><div class="row" style="margin-top:8px"><label>Tên<input id="wn" placeholder="alice"></label><label>Projects (phân tách dấu phẩy)<input id="wp" value="${esc((net.projects || []).join(','))}" placeholder="projX,projY"></label><button class="b" id="wa" style="align-self:flex-end">Tạo token</button></div><div id="newtok"></div></div>
       <div class="card"><table><tr><th>Tên</th><th>Projects</th><th>Nguồn</th><th>Lần poll cuối</th><th></th></tr>
-      ${list.map(w => `<tr><td>${esc(w.name)} ${w.revoked ? '<span class="tag bad">đã thu hồi</span>' : ''}</td><td>${esc((w.projects||[]).join(', ') || 'shared')}</td><td>${esc(w.source)}</td><td class="mut">${esc(w.last_poll || '-')}</td><td>${w.source==='dashboard' && !w.revoked ? `<button class="b r" data-n="${esc(w.name)}">Thu hồi</button>` : ''}</td></tr>`).join('')}</table></div>`;
+      ${list.map(w => `<tr><td>${esc(w.name)} ${w.revoked ? '<span class="tag bad">đã thu hồi</span>' : ''}</td><td>${(w.projects||[]).length ? esc(w.projects.join(', ')) : '<span class="tag warn" title="Token không có project nào nên không thấy tri thức của dự án (mọi câu hỏi sẽ MISS). Thu hồi và tạo lại với project.">chỉ shared: không thấy tri thức dự án</span>'}</td><td>${esc(w.source)}</td><td class="mut">${esc(w.last_poll || '-')}</td><td>${w.source==='dashboard' && !w.revoked ? `<button class="b r" data-n="${esc(w.name)}">Thu hồi</button>` : ''}</td></tr>`).join('')}</table></div>`;
     $('#wa').onclick = async () => {
       const r = await api('POST', 'workers', { name: $('#wn').value.trim(), projects: $('#wp').value.split(',').map(x => x.trim()).filter(Boolean) });
       const u = netUrls[0] || (location.origin + '/mcp'), t = r.token;
@@ -222,8 +232,8 @@ const VIEWS = {
 
   async Requests(m) {
     const list = await api('GET', 'requests?limit=100');
-    m.innerHTML = `<div class="card"><table><tr><th>#</th><th>Thời gian</th><th>Worker</th><th>Câu hỏi</th><th>Tầng</th><th>Card</th><th>ms</th><th>Token</th><th>TT</th></tr>
-      ${list.map(r => `<tr><td>${r.id}</td><td class="mut">${esc(r.ts.slice(5,19).replace('T',' '))}</td><td>${esc(r.worker)}</td><td>${esc(r.question.slice(0,90))}</td><td><span class="tag">${esc(r.tier)}</span></td><td class="mut">${esc(r.card_id||'')}</td><td>${Math.round(r.latency_ms)}</td><td>${r.tokens_out}</td><td class="${r.status==='done'?'ok':'warn'}">${esc(r.status)}</td></tr>`).join('')}</table></div>`;
+    m.innerHTML = `<div class="card"><table><tr><th>#</th><th>Thời gian</th><th>Worker</th><th>Câu hỏi</th><th>Tầng</th><th>Tái sử dụng</th><th>Card</th><th>ms</th><th>Token</th><th>TT</th></tr>
+      ${list.map(r => `<tr><td>${r.id}</td><td class="mut">${esc(r.ts.slice(5,19).replace('T',' '))}</td><td>${esc(r.worker)}</td><td>${esc(r.question.slice(0,90))}</td><td><span class="tag">${esc(r.tier)}</span></td><td>${reuseTag(r.trace)}</td><td class="mut">${esc(r.card_id||'')}</td><td>${Math.round(r.latency_ms)}</td><td>${r.tokens_out}</td><td class="${r.status==='done'?'ok':'warn'}">${esc(r.status)}</td></tr>`).join('')}</table></div>`;
   },
 
   async 'Inbox & Probes'(m) {

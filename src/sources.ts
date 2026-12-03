@@ -249,6 +249,7 @@ async function indexDocs(kb: Kb, src: SourceRow, docs: AsyncIterable<Doc>, compl
   const existing = new Map((kb.db.prepare('SELECT path, hash FROM files WHERE source_id = ?').all(src.id) as Row[]).map((r) => [String(r.path), String(r.hash)]));
   const seen = new Set<string>();
   const st: SyncStats = { files: 0, changed: 0, removed: 0, chunks: 0, flaggedCards: 0 };
+  kb.negClear('agent:'); // new or changed material may now answer questions the agent could not
   for await (const doc of docs) {
     seen.add(doc.path);
     st.files++;

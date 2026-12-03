@@ -85,7 +85,7 @@ describe('published address', () => {
     try {
       const r = await fetch(`${srv.base}/admin/api/network`, { headers: { Authorization: 'Bearer adm' } });
       assert.equal(r.status, 200);
-      assert.deepEqual(await r.json(), { host: '10.1.1.1', port: 8787, tls: false, urls: ['http://10.1.1.1:8787/mcp'] });
+      assert.deepEqual(await r.json(), { host: '10.1.1.1', port: 8787, tls: false, urls: ['http://10.1.1.1:8787/mcp'], projects: ['alpha'] }); // projects that hold knowledge: the dashboard prefills it when creating a worker
     } finally {
       await srv.close();
       env.cleanup();

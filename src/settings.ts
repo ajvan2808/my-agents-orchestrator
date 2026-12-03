@@ -44,6 +44,7 @@ export const DEFAULTS = {
   // negative cache
   neg_cache_s3_min: 360,
   neg_cache_s4_min: 60,
+  neg_cache_agent_min: 15, // an agent search that found nothing is not repeated for the same question this long (cleared when sources change)
   // metrics
   baseline_tokens: 20_000, // assumed tokens a worker would spend researching on its own (for "saved" estimate)
 } as const;

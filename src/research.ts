@@ -15,7 +15,22 @@ export type Step = 'S1' | 'S2' | 'S3' | 'S4';
 
 const AGENT_TOOLS = ['Read', 'Grep', 'Glob'];
 
+/** How an answer was produced, so an operator can tell reuse from fresh research. */
+export interface Trace {
+  /** exact: same question seen before | similar: fuzzy match (t1_direct) | reused: the router confirmed an existing card | adapted: written from existing cards | guided: related cards only hinted the search | fresh: nothing reusable */
+  reuse: 'exact' | 'similar' | 'reused' | 'adapted' | 'guided' | 'fresh';
+  router?: 'direct' | 'compose' | 'partial' | 'none';
+  cards: string[];
+  reason?: string;
+  /** The sources answered only part of the question; `missing` says what is not covered. */
+  partial?: boolean;
+  missing?: string;
+}
+
 export interface ResearchResult {
+  trace?: Trace;
+  /** Set when the agent found something useful but not the whole answer. */
+  partial?: { missing: string };
   status: 'done' | 'unknown';
   step?: Step;
   card?: Card;
@@ -57,6 +72,7 @@ export class Researcher {
   private inflight = new Map<string, Promise<ResearchResult>>();
   private late = new Set<string>();
   private revalidating = new Set<string>();
+  private partials = new Map<string, { res: ResearchResult; exp: number }>();
 
   constructor(private kb: Kb) {
     kb.events.on('probe:answer', (id: string) => void this.onLateAnswer(id).catch(() => undefined));
@@ -78,18 +94,40 @@ export class Researcher {
   }
 
   private async execute(q: string, worker: Worker, project: string, requestId?: number): Promise<ResearchResult> {
+    const trace: Trace = { reuse: 'fresh', cards: [] };
+    const res = await this.executeInner(q, worker, project, trace, requestId);
+    return { ...res, trace };
+  }
+
+  private async executeInner(q: string, worker: Worker, project: string, trace: Trace, requestId?: number): Promise<ResearchResult> {
     const kb = this.kb;
+    let partial: ResearchResult | null = null; // best effort from the agent when nothing complete turns up
     const cands = await candidates(kb, q, worker.projects, 5);
 
     if (this.agentAllowed(worker)) {
       let leads = cands;
       if (kb.settings.get('router_enabled')) {
         const rt = await this.stepRoute(q, worker, project);
-        if (rt.result) return rt.result;
-        if (rt.leads.length) leads = rt.leads;
+        if (rt.verdict) {
+          trace.router = rt.verdict;
+          trace.reason = rt.reason;
+          trace.cards = rt.picked.map((c) => c.id);
+        }
+        if (rt.result) {
+          trace.reuse = rt.verdict === 'direct' ? 'reused' : 'adapted';
+          return rt.result;
+        }
+        if (rt.leads.length) {
+          leads = rt.leads;
+          trace.reuse = 'guided';
+        }
       }
       const r = await this.stepAgent(q, leads, worker, project);
-      if (r) return r;
+      if (r?.partial) {
+        partial = r;
+        trace.partial = true;
+        trace.missing = r.partial.missing;
+      } else if (r) return r;
     } else if (cands.length) {
       const r = await this.stepS1(q, cands, project);
       if (r) return r;
@@ -102,6 +140,7 @@ export class Researcher {
     if (s3 && s3 !== 'waiting') return s3;
     const s4 = await this.stepS4(q, project);
     if (s4) return s4;
+    if (partial) return partial; // better than nothing: what the sources do say, clearly marked as incomplete
     return { status: 'unknown', pendingProbe: s3 === 'waiting' };
   }
 
@@ -171,11 +210,11 @@ export class Researcher {
    * compose -> the answer is written from the chosen cards (adapted / narrowed / combined) and saved as a new card.
    * partial -> the related cards become leads for the agent search; none -> nothing.
    */
-  private async stepRoute(q: string, worker: Worker, project: string): Promise<{ result: ResearchResult | null; leads: StoredCard[] }> {
+  private async stepRoute(q: string, worker: Worker, project: string): Promise<{ result: ResearchResult | null; leads: StoredCard[]; verdict?: Trace['router']; reason?: string; picked: StoredCard[] }> {
     const kb = this.kb;
     const max = kb.settings.get('router_max_cards');
     let pool = allowedCards(kb, worker.projects);
-    if (!pool.length) return { result: null, leads: [] };
+    if (!pool.length) return { result: null, leads: [], picked: [] };
     if (pool.length > max) pool = await candidates(kb, q, worker.projects, max); // too many to show: the most similar ones
     let out: z.infer<typeof RouteSchema> | null = null;
     for (let attempt = 0; attempt < 2 && !out; attempt++) {
@@ -186,10 +225,11 @@ export class Researcher {
         if (!(e instanceof BadLlmOutput)) throw e;
       }
     }
-    if (!out) return { result: null, leads: [] };
+    if (!out) return { result: null, leads: [], picked: [] };
     const picked = [...new Set(out.cards.map((l) => /^K(\d+)$/.exec(l)?.[1]).filter(Boolean).map((n) => pool[Number(n) - 1]).filter(Boolean))] as StoredCard[];
-    if (!picked.length || out.verdict === 'none') return { result: null, leads: [] };
-    if (out.verdict === 'partial') return { result: null, leads: picked };
+    const meta = { verdict: out.verdict, reason: out.reason.slice(0, 200), picked };
+    if (!picked.length || out.verdict === 'none') return { result: null, leads: [], ...meta, verdict: 'none' };
+    if (out.verdict === 'partial') return { result: null, leads: picked, ...meta };
 
     if (out.verdict === 'direct') {
       const c = picked[0];
@@ -197,10 +237,10 @@ export class Researcher {
         await kb.saveCard({ ...c, file: '', questions: [...c.questions, q].slice(-12) } as Card, `kb: add question alias to ${c.id}`);
       }
       if (freshness(kb, c) === 'stale') void this.revalidate(c.id).catch(() => undefined);
-      return { result: { status: 'done', step: 'S1', card: { ...c, file: '' } as Card, persisted: true }, leads: [] };
+      return { result: { status: 'done', step: 'S1', card: { ...c, file: '' } as Card, persisted: true }, leads: [], ...meta };
     }
     const r = await this.stepS1(q, picked, project); // compose: adapt / combine the chosen cards
-    return r ? { result: r, leads: [] } : { result: null, leads: picked };
+    return r ? { result: r, leads: [], ...meta } : { result: null, leads: picked, ...meta, verdict: 'partial' };
   }
 
   // ---------------- agent search (replaces S1 + S2 when enabled) ----------------
@@ -226,6 +266,10 @@ export class Researcher {
 
   private async stepAgent(q: string, cands: StoredCard[], worker: Worker, project: string): Promise<ResearchResult | null> {
     const kb = this.kb;
+    const ckey = `agent:${project}:${[...worker.projects].sort().join('+')}:${hashQuestion(q)}`;
+    const hit = this.partials.get(ckey);
+    if (hit && hit.exp > Date.now()) return hit.res; // the same question was just searched and only partly answered
+    if (kb.negHit(ckey)) return null; // just searched, nothing found
     fs.mkdirSync(path.join(kb.cfg.root, 'cards'), { recursive: true }); // a fresh install has no cards yet
     const cardsDir = fs.realpathSync(path.resolve(kb.cfg.root));
     const roots = this.agentRoots();
@@ -247,7 +291,11 @@ export class Researcher {
         if (!(e instanceof BadLlmOutput)) throw e;
       }
     }
-    if (!out?.sufficient || !out.l0.trim()) return null;
+    if (!out || !out.l0.trim()) {
+      kb.negSet(ckey, 'agent', kb.settings.get('neg_cache_agent_min'));
+      return null;
+    }
+    const isPartial = !out.sufficient;
 
     const sources: Source[] = [];
     const cardIds: string[] = [];
@@ -275,19 +323,24 @@ export class Researcher {
       types.push(root.type);
     }
     const cited = cardIds.map((id) => getCard(kb, id, worker.projects)).filter(Boolean) as StoredCard[];
-    if (!sources.length && !cited.length) return null;
+    if (!sources.length && !cited.length) {
+      kb.negSet(ckey, 'agent', kb.settings.get('neg_cache_agent_min'));
+      return null;
+    }
     const projects = [project, ...cited.map((c) => c.project), ...sources.map((s) => this.sourceMeta(s.source_id!).project)];
     const scope = scopeOf(projects);
     const origin = sources.length ? (types[0] === 'git' ? 'repo' : types[0] === 'web' ? 'web' : 'doc') : 'internal';
     const r = await this.makeCard(q, out, {
       origin,
       project: scope.project,
-      save: scope.ok,
+      save: scope.ok && !isPartial, // an incomplete answer is handed back once, never stored as knowledge
       sources: mergeSources([sources, ...cited.map((c) => c.sources)]),
       contributors: [...new Set(cited.flatMap((c) => c.contributors))],
-      confidenceCap: sources.length ? 0.9 : Math.max(...cited.map((c) => c.confidence)),
+      confidenceCap: isPartial ? 0.5 : sources.length ? 0.9 : Math.max(...cited.map((c) => c.confidence)),
     });
-    return { ...r, step: sources.length ? 'S2' : 'S1' };
+    const res: ResearchResult = { ...r, step: sources.length ? 'S2' : 'S1', ...(isPartial ? { partial: { missing: out.missing.trim() || 'chưa rõ phần còn thiếu' } } : {}) };
+    if (isPartial) this.partials.set(ckey, { res, exp: Date.now() + kb.settings.get('neg_cache_agent_min') * 60_000 });
+    return res;
   }
 
   // ---------------- S1: internal cards ----------------
