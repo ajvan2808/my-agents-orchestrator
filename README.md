@@ -10,7 +10,7 @@ Cần: Node.js ≥ 18 và agent đã đăng nhập (`claude`, `codex` hoặc `ag
 
 ```bash
 # 1. Cài công cụ `kb` (một lần)
-npm install -g https://github.com/nhantran1245/my-agents-orchestrator/releases/latest/download/agent-kb-worker.tgz
+npm install -g agent-kb-worker
 
 # 2. Lưu URL và token (một lần)
 kb init --url <URL> --token <TOKEN>
@@ -31,7 +31,7 @@ Rồi **mở agent trong thư mục đó** (Claude Code: gõ `/mcp` để thấy
 | Xem thư mục đã đăng ký | `kb list` |
 | Gỡ một thư mục | `kb remove <thư-mục>` |
 | Đổi URL/token | `kb init --url … --token …` rồi `kb sync` |
-| Cập nhật công cụ | chạy lại lệnh cài ở bước 1 |
+| Cập nhật công cụ | `npm update -g agent-kb-worker` |
 
 Không nhờ agent nộp mật khẩu, token hay dữ liệu nhạy cảm vào kho.
 

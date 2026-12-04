@@ -83,7 +83,7 @@ docs/        ADMIN.md, SETUP.md, DEPLOY.md, ARCHITECTURE.md, tài liệu thiết
 
 ## Phát hành worker kit (`kb`)
 
-Worker cài bằng URL tarball của Release mới nhất (README). Khi đã publish npm thì dùng được `npm install -g agent-kb-worker`. Phát hành: tăng `version` trong `worker-kit/package.json`, commit, rồi
+Worker cài bằng `npm install -g agent-kb-worker`. Publish tay: tăng `version` trong `worker-kit/package.json`, rồi `cd worker-kit && npm publish` (cần token npm bypass 2FA hoặc `--otp=<mã>`). Phát hành: tăng `version` trong `worker-kit/package.json`, commit, rồi
 `git tag worker-kit-v<version> && git push --tags`. Workflow `release-worker-kit` đính tarball vào GitHub Release và,
 nếu repo có secret `NPM_TOKEN` (npm automation token), publish lên npm.
 Release luôn có file tên cố định `agent-kb-worker.tgz`, nên URL `releases/latest/download/agent-kb-worker.tgz` không đổi.
