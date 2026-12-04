@@ -8,7 +8,7 @@ Hệ thống có hai phía:
 | **Worker** | mỗi laptop | một agent hỗ trợ MCP (Claude Code, Codex, Antigravity/agy, …) + MCP `kb` + quy tắc/skill (+ tuỳ chọn probe responder) | mỗi thành viên, làm một lần |
 
 Luồng: worker gọi tool `ask` → gateway trả từ kho hoặc nhờ Orchestrator (`claude -p`) research một lần rồi lưu lại.
-Kiến trúc và giới hạn: xem `README.md`. Chạy qua proxy/VPN/relay: xem `docs/DEPLOY.md`.
+Kiến trúc và giới hạn: xem `ADMIN.md` và `ARCHITECTURE.md`; việc cài cho người dùng cuối ngắn gọn nằm ở `../README.md`. Chạy qua proxy/VPN/relay: xem `DEPLOY.md`.
 
 ---
 

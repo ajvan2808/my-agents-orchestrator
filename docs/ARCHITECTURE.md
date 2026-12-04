@@ -1,6 +1,6 @@
 # Agent Orchestrator – Kiến trúc (khớp với bản đã hiện thực)
 
-> Cập nhật 2026-12-03 (router, agent tìm, upload tài liệu). Bản cũ (hook `get_context`, relay/Tailscale, Postgres) đã bỏ. Sơ đồ HTML trong `docs/*.html` là thiết kế ban đầu, chưa cập nhật. Cài đặt: `README.md`, `docs/SETUP.md`, `docs/DEPLOY.md`.
+> Cập nhật 2026-12-03 (router, agent tìm, upload tài liệu). Bản cũ (hook `get_context`, relay/Tailscale, Postgres) đã bỏ. Sơ đồ: `architecture.html`. Cài đặt: `../README.md` (worker), `ADMIN.md` (quản trị), `SETUP.md`, `DEPLOY.md`.
 
 ## 1. Vai trò
 Một **orchestrator = bộ não tri thức của MỘT dự án**. Worker (Claude Code, Codex, Antigravity/`agy`) hỏi nó thay vì tự research, để giảm token và tránh research trùng.
