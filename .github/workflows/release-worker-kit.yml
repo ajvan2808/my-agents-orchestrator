@@ -1,0 +1,25 @@
+# Push a tag like worker-kit-v0.1.0 (matching worker-kit/package.json) to publish.
+# Always attaches the tarball to a GitHub Release; also publishes to npm when the NPM_TOKEN secret is set.
+name: release-worker-kit
+on:
+  push:
+    tags: ['worker-kit-v*']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: worker-kit } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, registry-url: 'https://registry.npmjs.org' }
+      - run: test "worker-kit-v$(node -p "require('./package.json').version")" = "${GITHUB_REF_NAME}"
+      - run: npm pack
+      - run: cp agent-kb-worker-*.tgz agent-kb-worker.tgz
+      - run: gh release create "$GITHUB_REF_NAME" ./*.tgz --title "$GITHUB_REF_NAME" --generate-notes
+        working-directory: worker-kit
+        env: { GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}' }
+      - run: npm publish --access public
+        if: ${{ env.NPM_TOKEN != '' }}
+        env: { NODE_AUTH_TOKEN: '${{ secrets.NPM_TOKEN }}', NPM_TOKEN: '${{ secrets.NPM_TOKEN }}' }

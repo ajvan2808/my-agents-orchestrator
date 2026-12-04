@@ -4,12 +4,12 @@
 // Only an agent (Claude Code / Codex / Antigravity) started inside a registered folder, or below it, gets the kb MCP tools and
 // calls the orchestrator. Everywhere else nothing changes: no MCP server, no rules, no extra tokens.
 //
-//   node worker-kit/kb.mjs init   --url https://kb.example.com/mcp --token <token> [--agent claude,codex,agy|auto]
-//   node worker-kit/kb.mjs add    ~/work/billing --project billing --topic "Billing: API thanh toán, quy ước" [--agent claude]
-//   node worker-kit/kb.mjs list
-//   node worker-kit/kb.mjs doctor                      check gateway, token, project access and every registered folder
-//   node worker-kit/kb.mjs sync                        re-apply everything (after changing url/token, or an agent upgrade)
-//   node worker-kit/kb.mjs remove ~/work/billing [--agent codex]    undo it for a folder (or one agent in it)
+//   kb init   --url https://kb.example.com/mcp --token <token> [--agent claude,codex,agy|auto]
+//   kb add    ~/work/billing --project billing --topic "Billing: API thanh toán, quy ước" [--agent claude]
+//   kb list
+//   kb doctor                      check gateway, token, project access and every registered folder
+//   kb sync                        re-apply everything (after changing url/token, or an agent upgrade)
+//   kb remove ~/work/billing [--agent codex]    undo it for a folder (or one agent in it)
 //
 // add/remove/sync accept --dry-run. `add` options: --project <kb project> --topic "<scope>" --agent <a,b|auto> --share
 //   --with-rules (also write a skill and rules block; default is MCP only) --no-rules --share --centralize --block-web --token-in-config (codex).  Everything `add` does is described in docs/SETUP.md.
@@ -106,7 +106,7 @@ function applyFolder(cfg, f, agents) {
 
 function requireConfig() {
   const cfg = loadConfig();
-  if (!cfg.url) die('Chưa có cấu hình. Chạy trước: node worker-kit/kb.mjs init --url <https://host/mcp> --token <token>');
+  if (!cfg.url) die('Chưa có cấu hình. Chạy trước: kb init --url <https://host/mcp> --token <token>');
   return cfg;
 }
 
@@ -141,7 +141,7 @@ switch (cmd) {
     saveConfig(cfg);
     console.log(`Đã lưu ${configPath()} (chmod 600)${cfg.token ? ': có chứa token, giữ file này riêng tư' : ': chưa lưu token (dùng biến KB_TOKEN khi chạy add/sync)'}.`);
     console.log(`Gateway: ${cfg.url} · agent mặc định: ${Array.isArray(cfg.agents) ? cfg.agents.join(', ') : 'tự phát hiện trên PATH'}`);
-    console.log(cfg.folders.length ? 'Đổi URL/token xong thì chạy:  node worker-kit/kb.mjs sync' : 'Tiếp theo:  node worker-kit/kb.mjs add <thư-mục-dự-án> --project <tên> --topic "<phạm vi>"');
+    console.log(cfg.folders.length ? 'Đổi URL/token xong thì chạy:  kb sync' : 'Tiếp theo:  kb add <thư-mục-dự-án> --project <tên> --topic "<phạm vi>"');
     break;
   }
 
@@ -191,7 +191,7 @@ switch (cmd) {
       break;
     }
     if (!cfg.folders.length) {
-      console.log('Chưa đăng ký thư mục nào. Thêm bằng:  node worker-kit/kb.mjs add <thư-mục-dự-án> --project <tên>');
+      console.log('Chưa đăng ký thư mục nào. Thêm bằng:  kb add <thư-mục-dự-án> --project <tên>');
       break;
     }
     for (const f of cfg.folders) {
@@ -255,7 +255,7 @@ switch (cmd) {
         for (const r of verifyInstall(a, ctxOf(cfg, f))) line(r.ok, `${a}: ${r.msg}`);
       }
     }
-    console.log(bad ? `\n${bad} vấn đề. Thử: node worker-kit/kb.mjs sync` : '\nTất cả ổn.');
+    console.log(bad ? `\n${bad} vấn đề. Thử: kb sync` : '\nTất cả ổn.');
     process.exit(bad ? 1 : 0);
     break;
   }

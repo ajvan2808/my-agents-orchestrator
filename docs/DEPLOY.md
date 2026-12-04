@@ -96,9 +96,9 @@ Tuỳ chọn, chỉ khi cần:
 Tạo worker trong dashboard (Workers → Tạo token; ô "Projects" là các project được dùng; trang hiện sẵn lệnh `kb.mjs`). Trên laptop (chi tiết: `docs/SETUP.md` Phần B):
 
 ```bash
-node worker-kit/kb.mjs init --url https://kb.example.com/mcp --token <token>
-node worker-kit/kb.mjs add ~/work/billing --project billing --topic "<phạm vi>" --agent claude   # claude | codex | agy | auto
-node worker-kit/kb.mjs doctor                                                                      # kiểm tra gateway/token/quyền project qua relay
+kb init --url https://kb.example.com/mcp --token <token>
+kb add ~/work/billing --project billing --topic "<phạm vi>" --agent claude   # claude | codex | agy | auto
+kb doctor                                                                      # kiểm tra gateway/token/quyền project qua relay
 # tuỳ chọn, cho Orchestrator hỏi ngược laptop này (S3)
 node worker-kit/probe-responder.mjs --agent claude --url https://kb.example.com --token <token> --cwd ~/notes --daily-cap-tokens 20000
 ```

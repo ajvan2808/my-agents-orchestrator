@@ -155,7 +155,7 @@ Trên dashboard: tab Overview thấy số yêu cầu theo tầng; tab Requests t
 
 **Nguyên tắc: người dùng tự chọn thư mục dự án nào dùng orchestrator.** Chỉ agent chạy trong thư mục đã đăng ký (và thư mục con của nó)
 mới có MCP `kb` và gọi sang orchestrator; thư mục khác không bị đụng tới. Trong thư mục đã đăng ký, quy tắc/skill còn giới hạn kb
-ở câu hỏi **thuộc phạm vi dự án** (câu hỏi chung agent tự làm). Danh sách thư mục do công cụ `worker-kit/kb.mjs` quản lý.
+ở câu hỏi **thuộc phạm vi dự án** (câu hỏi chung agent tự làm). Danh sách thư mục do công cụ `kb` (`worker-kit/kb.mjs`) quản lý.
 
 Worker **không bắt buộc là Claude Code**. Gateway nói chuẩn MCP (Streamable HTTP + `Authorization: Bearer`):
 
@@ -178,10 +178,10 @@ Worker **không bắt buộc là Claude Code**. Gateway nói chuẩn MCP (Stream
 
 ```bash
 # 1) một lần: lưu địa chỉ + token vào ~/.kb-worker/config.json (chmod 600)
-node worker-kit/kb.mjs init --url http://127.0.0.1:8787/mcp --token <token-của-bạn>
+kb init --url http://127.0.0.1:8787/mcp --token <token-của-bạn>
 
 # 2) cho từng thư mục dự án muốn dùng orchestrator
-node worker-kit/kb.mjs add ~/work/billing --project billing \
+kb add ~/work/billing --project billing \
      --topic "Billing: API thanh toán, rate limit, quy ước nội bộ" --agent claude
 ```
 
@@ -252,7 +252,7 @@ Không lấy được hồ sơ (không có token cho agent đó, hoặc gateway 
 ### B3. Kiểm tra
 
 ```bash
-node worker-kit/kb.mjs doctor
+kb doctor
 ```
 Mong đợi: `✓ gateway`, `✓ token + project "…": hợp lệ`, và `✓` cho từng agent/thư mục. Rồi **mở agent trong thư mục đã đăng ký** (khởi động lại nếu đang mở):
 - Claude Code: `/mcp`. Codex: `codex mcp list`. agy: `/mcp` trong phiên.
@@ -310,8 +310,8 @@ Với agy, một câu trả lời đã gần bằng trần mặc định; tăng 
 ### B6. Gỡ cài đặt
 
 ```bash
-node worker-kit/kb.mjs remove ~/work/billing              # cả thư mục
-node worker-kit/kb.mjs remove ~/work/billing --agent codex   # chỉ một agent
+kb remove ~/work/billing              # cả thư mục
+kb remove ~/work/billing --agent codex   # chỉ một agent
 ```
 Chỉ xoá đúng những gì đã ghi: khối quy tắc (file bị xoá nếu chỉ còn khối đó, nếu không thì giữ nội dung của bạn), skill, mục `kb` trong cấu hình MCP
 (giữ các server khác của bạn), quyền `mcp__kb__*`, các dòng trong `.git/info/exclude`, và đăng ký MCP cục bộ của Claude. Đã kiểm chứng: sau khi gỡ,
