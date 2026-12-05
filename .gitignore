@@ -12,3 +12,7 @@ local/
 *.bak
 .DS_Store
 npm-debug.log*
+
+# account/token lists handed to workers: never commit
+ACCOUNTS.md
+docs/MIGRATE-WORKER.md
