@@ -208,8 +208,8 @@ export async function handleAdmin(kb: Kb, svc: Service, req: http.IncomingMessag
       if (!id && m === 'GET') {
         const rows = kb.db.prepare('SELECT name, projects, created, revoked FROM workers ORDER BY name').all() as Row[];
         return send(res, 200, [
-          ...[...kb.cfg.tokens.values()].map((w) => ({ name: w.name, projects: w.projects, source: 'env', revoked: false, last_poll: kb.lastPoll.get(w.name) ? new Date(kb.lastPoll.get(w.name)!).toISOString() : null })),
-          ...rows.map((r) => ({ name: r.name, projects: JSON.parse(String(r.projects)), source: 'dashboard', created: r.created, revoked: Number(r.revoked) === 1, last_poll: kb.lastPoll.get(String(r.name)) ? new Date(kb.lastPoll.get(String(r.name))!).toISOString() : null })),
+          ...[...kb.cfg.tokens.values()].map((w) => ({ name: w.name, projects: w.projects, source: 'env', revoked: false, last_poll: kb.lastPoll.get(w.name) ? new Date(kb.lastPoll.get(w.name)!).toISOString() : null, last_seen: kb.lastSeen.get(w.name) ? new Date(kb.lastSeen.get(w.name)!).toISOString() : null })),
+          ...rows.map((r) => ({ name: r.name, projects: JSON.parse(String(r.projects)), source: 'dashboard', created: r.created, revoked: Number(r.revoked) === 1, last_poll: kb.lastPoll.get(String(r.name)) ? new Date(kb.lastPoll.get(String(r.name))!).toISOString() : null, last_seen: kb.lastSeen.get(String(r.name)) ? new Date(kb.lastSeen.get(String(r.name))!).toISOString() : null })),
         ]);
       }
       if (!id && m === 'POST') {

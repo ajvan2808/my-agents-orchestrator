@@ -21,6 +21,8 @@ export class Kb {
   readonly events = new EventEmitter();
   /** Last time each worker polled for probes (used only to route probes to reachable workers). */
   readonly lastPoll = new Map<string, number>();
+  /** Last authenticated contact (MCP, profile or probe) per worker name; in memory, so it resets when the gateway restarts. */
+  readonly lastSeen = new Map<string, number>();
 
   constructor(
     readonly cfg: Config,

@@ -65,6 +65,7 @@ export function createApp(cfg: Config, opts: { runner?: Runner; embedder?: Embed
       const token = bearer(req);
       const worker = token ? kb.workerByToken(token) : null;
       if (!worker) return send(res, 401, { error: 'unauthorized' });
+      kb.lastSeen.set(worker.name, Date.now());
 
       // what this orchestrator is about and when workers should use it (worker token required)
       if (p === '/profile' && req.method === 'GET') return send(res, 200, profileDto(getProfile(kb)));

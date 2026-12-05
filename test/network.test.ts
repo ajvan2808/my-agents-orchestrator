@@ -148,3 +148,21 @@ describe('KB_MODE=vps', () => {
     assert.equal(await detectPublicIp({ gce: 'http://127.0.0.1:1/ip', aws: 'http://127.0.0.1:1/latest' }), '');
   });
 });
+
+describe('worker last contact', () => {
+  it('the Workers list shows "never" until a worker authenticates, then the time of its last contact; a bad token does not count', async () => {
+    const env = await testApp({ admin: 'adm', tokens: 'alice:tok-alice:alpha' });
+    const srv = await listen(env.app);
+    const list = async () => ((await (await fetch(`${srv.base}/admin/api/workers`, { headers: { Authorization: 'Bearer adm' } })).json()) as Array<{ name: string; last_seen: string | null }>).find((w) => w.name === 'alice')!;
+    try {
+      assert.equal((await list()).last_seen, null);
+      assert.equal((await fetch(`${srv.base}/profile`, { headers: { Authorization: 'Bearer wrong' } })).status, 401);
+      assert.equal((await list()).last_seen, null, 'a rejected token is not a contact');
+      assert.equal((await fetch(`${srv.base}/profile`, { headers: { Authorization: 'Bearer tok-alice' } })).status, 200);
+      assert.ok(Date.now() - Date.parse((await list()).last_seen!) < 5000);
+    } finally {
+      await srv.close();
+      env.cleanup();
+    }
+  });
+});

@@ -132,11 +132,13 @@ const VIEWS = {
   async Cards(m) {
     const q = sessionStorage.getItem('kb_q') || '';
     const list = await api('GET', 'cards?limit=100&q=' + encodeURIComponent(q));
-    m.innerHTML = `<div class="row"><input id="q" placeholder="Tìm card…" value="${esc(q)}" style="flex:1"><button class="b" id="s">Tìm</button><button class="b g" id="ri">Reindex</button></div>
+    m.innerHTML = `<div class="row"><input id="q" placeholder="Tìm card…" value="${esc(q)}" style="flex:1"><button class="b" id="s">Tìm</button><button class="b g" id="clr" title="Xoá ô tìm kiếm, hiện tất cả card">Xoá lọc</button><button class="b g" id="ri">Reindex</button></div>
       <div class="card"><table><tr><th>ID</th><th>Câu hỏi / đáp án</th><th>Nguồn gốc</th><th>Tin cậy</th><th>Trạng thái</th><th></th></tr>
       ${list.map(c => `<tr data-id="${esc(c.id)}" style="cursor:pointer"><td>${esc(c.id)}<br><span class="tag">${esc(c.project)}</span></td><td><b>${esc(c.question)}</b><br><span class="mut">${esc(c.l0)}</span></td><td>${esc(c.origin)}</td><td>${c.confidence}</td><td>${c.pinned ? '📌 ' : ''}${c.flag ? '<span class="warn">cần kiểm chứng</span>' : '<span class="ok">ok</span>'}</td><td><button class="b r" data-del="${esc(c.id)}">Xoá</button></td></tr>`).join('') || '<tr><td colspan="6" class="mut">Không có card nào.</td></tr>'}</table></div><div id="detail"></div>`;
     const go = () => { sessionStorage.setItem('kb_q', $('#q').value); render(); };
     $('#s').onclick = go; $('#q').onkeydown = (e) => e.key === 'Enter' && go();
+    $('#clr').onclick = () => { $('#q').value = ''; go(); };
+    $('#q').oninput = () => { if (!$('#q').value) go(); }; // emptying the box shows every card again
     $('#ri').onclick = async () => { const r = await api('POST', 'reindex'); toast('Đã reindex ' + r.cards + ' card'); };
     m.querySelectorAll('tr[data-id]').forEach(tr => tr.onclick = () => card(tr.dataset.id));
     m.querySelectorAll('button[data-del]').forEach(b => b.onclick = async (e) => {
@@ -227,8 +229,8 @@ const VIEWS = {
         ? `<div class="card"><b>Địa chỉ gateway cho worker</b>${modeTag}<p class="warn">Chưa xác định được địa chỉ công khai của VPS (IP nội bộ của cloud không dùng được từ bên ngoài). Đặt <code>KB_PUBLIC_URL=http://&lt;IP-công-khai&gt;:${esc(net.port)}</code> trong cấu hình dịch vụ rồi khởi động lại.</p></div>`
         : `<div class="card"><b>Địa chỉ gateway cho worker</b><p class="warn">Chưa công bố: gateway chỉ nghe trên máy này (${esc(net.host)}:${net.port}). Bỏ <code>KB_HOST=127.0.0.1</code> (mặc định là nghe mọi giao diện) để máy khác kết nối được.</p></div>`;
     m.innerHTML = addr + `<div class="card"><b>Tạo worker mới</b><div class="row" style="margin-top:8px"><label>Tên<input id="wn" placeholder="alice"></label><label>Projects (phân tách dấu phẩy)<input id="wp" value="${esc((net.projects || []).join(','))}" placeholder="projX,projY"></label><button class="b" id="wa" style="align-self:flex-end">Tạo token</button></div><div id="newtok"></div></div>
-      <div class="card"><table><tr><th>Tên</th><th>Projects</th><th>Nguồn</th><th>Lần poll cuối</th><th></th></tr>
-      ${list.map(w => `<tr><td>${esc(w.name)} ${w.revoked ? '<span class="tag bad">đã thu hồi</span>' : ''}</td><td>${(w.projects||[]).length ? esc(w.projects.join(', ')) : '<span class="tag warn" title="Token không có project nào nên không thấy tri thức của dự án (mọi câu hỏi sẽ MISS). Thu hồi và tạo lại với project.">chỉ shared: không thấy tri thức dự án</span>'}</td><td>${esc(w.source)}</td><td class="mut">${esc(w.last_poll || '-')}</td><td>${w.source==='dashboard' && !w.revoked ? `<button class="b r" data-n="${esc(w.name)}">Thu hồi</button>` : ''}</td></tr>`).join('')}</table></div>`;
+      <div class="card"><table><tr><th>Tên</th><th>Projects</th><th>Nguồn</th><th title="Lần cuối worker gọi tới gateway (MCP, hồ sơ hoặc probe). Reset khi gateway khởi động lại.">Kết nối lần cuối</th><th>Poll cuối</th><th></th></tr>
+      ${list.map(w => `<tr><td>${esc(w.name)} ${w.revoked ? '<span class="tag bad">đã thu hồi</span>' : ''}</td><td>${(w.projects||[]).length ? esc(w.projects.join(', ')) : '<span class="tag warn" title="Token không có project nào nên không thấy tri thức của dự án (mọi câu hỏi sẽ MISS). Thu hồi và tạo lại với project.">chỉ shared: không thấy tri thức dự án</span>'}</td><td>${esc(w.source)}</td><td class="mut">${esc(w.last_seen ? w.last_seen.slice(5,19).replace('T',' ') : 'chưa kết nối')}</td><td class="mut">${esc(w.last_poll || '-')}</td><td>${w.source==='dashboard' && !w.revoked ? `<button class="b r" data-n="${esc(w.name)}">Thu hồi</button>` : ''}</td></tr>`).join('')}</table></div>`;
     $('#wa').onclick = async () => {
       const r = await api('POST', 'workers', { name: $('#wn').value.trim(), projects: $('#wp').value.split(',').map(x => x.trim()).filter(Boolean) });
       const u = netUrls[0] || (location.origin + '/mcp'), t = r.token;
@@ -272,6 +274,7 @@ async function card(id) {
   $('#cdel').onclick = async () => { if (confirm('Xoá card này? (chuyển vào archive)')) { await api('DELETE', 'cards/' + id); toast('Đã xoá ' + id); render(); } };
   d.scrollIntoView({ behavior: 'smooth' });
 }
+sessionStorage.removeItem('kb_q'); // the search box starts empty after a reload
 boot();
 </script>
 </body>
