@@ -1,6 +1,6 @@
 # Triển khai
 
-Máy Orchestrator (PC trong mạng công ty) chạy gateway. Worker (laptop) chỉ cần Claude Code + `worker-kit`.
+Máy Orchestrator (PC trong mạng công ty) chạy gateway. Worker (laptop) chỉ cần Claude Code (hoặc Codex/agy) + công cụ `kb` (`npm install -g agent-kb-worker`).
 
 ## 1. Chuẩn bị máy Orchestrator
 
@@ -94,14 +94,15 @@ Tuỳ chọn, chỉ khi cần:
 
 ## 3. Cài worker
 
-Tạo worker trong dashboard (Workers → Tạo token; ô "Projects" là các project được dùng; trang hiện sẵn lệnh `kb.mjs`). Trên laptop (chi tiết: `docs/SETUP.md` Phần B):
+Tạo worker trong dashboard (Workers → Tạo token; ô "Projects" là các project được dùng; trang hiện sẵn các lệnh `npm install -g agent-kb-worker` và `kb`). Trên laptop (chi tiết: `docs/SETUP.md` Phần B):
 
 ```bash
+npm install -g agent-kb-worker
 kb init --url https://kb.example.com/mcp --token <token>
 kb add ~/work/billing --project billing --topic "<phạm vi>" --agent claude   # claude | codex | agy | auto
 kb doctor                                                                      # kiểm tra gateway/token/quyền project qua relay
 # tuỳ chọn, cho Orchestrator hỏi ngược laptop này (S3)
-node worker-kit/probe-responder.mjs --agent claude --url https://kb.example.com --token <token> --cwd ~/notes --daily-cap-tokens 20000
+node "$(npm root -g)/agent-kb-worker/probe-responder.mjs" --agent claude --url https://kb.example.com --token <token> --cwd ~/notes --daily-cap-tokens 20000
 ```
 
 ## 4. Vận hành

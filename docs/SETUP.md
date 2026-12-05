@@ -169,7 +169,7 @@ Worker **không bắt buộc là Claude Code**. Gateway nói chuẩn MCP (Stream
 ### B1. Yêu cầu
 - Ít nhất một agent ở trên đã cài và **đăng nhập** (`claude --version`, `codex --version`, `agy --version`).
 - Node.js (≥ 18; khuyến nghị bản 22) để chạy script.
-- Thư mục `worker-kit/` của repo (chép/clone về laptop; **không cần `npm install`**, chỉ dùng thư viện chuẩn của Node).
+- Công cụ `kb`: `npm install -g agent-kb-worker` (gói không có phụ thuộc, chỉ dùng thư viện chuẩn của Node). Không dùng npm thì chép thư mục `worker-kit/` của repo về và chạy `node worker-kit/kb.mjs`.
 - Từ quản trị viên: **URL gateway** (kết thúc bằng `/mcp`), **token của bạn**, **tên project** và vài chữ mô tả **phạm vi** của nó.
   Dashboard → Workers → tạo worker sẽ hiện sẵn các lệnh bên dưới.
 - Laptop tới được URL đó (cùng máy: `http://127.0.0.1:8787/mcp`; khác máy: xem `DEPLOY.md`).
@@ -284,7 +284,7 @@ Chỉ bật sau khi bạn thấy `ask` trả lời ổn, và nên giữ **S4 b�
 
 Chạy một tiến trình nền nhỏ; nó chỉ kết nối **ra** gateway, không mở cổng nào. Chọn agent bằng `--agent`:
 ```bash
-node worker-kit/probe-responder.mjs --agent claude \
+node "$(npm root -g)/agent-kb-worker/probe-responder.mjs" --agent claude \
   --url http://127.0.0.1:8787 --token <token-của-bạn> --cwd ~/notes,~/work/repo --daily-cap-tokens 20000
 # --agent codex | --agent agy tương tự
 ```
