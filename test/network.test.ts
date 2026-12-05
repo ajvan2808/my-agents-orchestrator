@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { Agent, fetch as ufetch } from 'undici';
 import { loadConfig } from '../src/config';
-import { lanAddresses, publishedUrls } from '../src/network';
+import { detectPublicIp, lanAddresses, publishedUrls } from '../src/network';
 import { listen, testApp } from './helpers';
 
 const lanIp = Object.values(os.networkInterfaces()).flat().find((a) => a && a.family === 'IPv4' && !a.internal)?.address;
@@ -85,7 +86,7 @@ describe('published address', () => {
     try {
       const r = await fetch(`${srv.base}/admin/api/network`, { headers: { Authorization: 'Bearer adm' } });
       assert.equal(r.status, 200);
-      assert.deepEqual(await r.json(), { host: '10.1.1.1', port: 8787, tls: false, urls: ['http://10.1.1.1:8787/mcp'], projects: ['alpha'] }); // projects that hold knowledge: the dashboard prefills it when creating a worker
+      assert.deepEqual(await r.json(), { mode: 'local', host: '10.1.1.1', port: 8787, tls: false, urls: ['http://10.1.1.1:8787/mcp'], projects: ['alpha'] }); // projects that hold knowledge: the dashboard prefills it when creating a worker
     } finally {
       await srv.close();
       env.cleanup();
@@ -119,5 +120,31 @@ describe('serving HTTPS directly (no reverse proxy needed)', () => {
       env.cleanup();
       fs.rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe('KB_MODE=vps', () => {
+  const nets = { eth0: [{ address: '10.128.0.3', family: 'IPv4', internal: false }] } as unknown as Parameters<typeof publishedUrls>[1];
+  it('local mode (default) publishes the LAN address; vps mode refuses to publish a private one', () => {
+    assert.deepEqual(publishedUrls(loadConfig({ KB_PORT: '8787' }), nets), ['http://10.128.0.3:8787/mcp']);
+    assert.deepEqual(publishedUrls(loadConfig({ KB_PORT: '8787', KB_MODE: 'vps' }), nets), []);
+  });
+  it('vps mode uses KB_PUBLIC_URL, and still publishes a genuinely public interface address', () => {
+    assert.deepEqual(publishedUrls(loadConfig({ KB_MODE: 'vps', KB_PUBLIC_URL: 'http://34.1.2.3:8787' }), nets), ['http://34.1.2.3:8787/mcp']);
+    const pub = { eth0: [{ address: '34.1.2.3', family: 'IPv4', internal: false }] } as unknown as Parameters<typeof publishedUrls>[1];
+    assert.deepEqual(publishedUrls(loadConfig({ KB_PORT: '8787', KB_MODE: 'vps' }), pub), ['http://34.1.2.3:8787/mcp']);
+  });
+  it('detectPublicIp reads the GCP metadata external IP (sending the Metadata-Flavor header) and returns "" when unreachable', async () => {
+    let flavor = '';
+    const srv = http.createServer((req, res) => { flavor = String(req.headers['metadata-flavor']); res.end('34.9.9.9'); });
+    await new Promise<void>((r) => srv.listen(0, '127.0.0.1', r));
+    const port = (srv.address() as { port: number }).port;
+    try {
+      assert.equal(await detectPublicIp({ gce: `http://127.0.0.1:${port}/ip`, aws: 'http://127.0.0.1:1/latest' }), '34.9.9.9');
+      assert.equal(flavor, 'Google');
+    } finally {
+      await new Promise<void>((r) => srv.close(() => r()));
+    }
+    assert.equal(await detectPublicIp({ gce: 'http://127.0.0.1:1/ip', aws: 'http://127.0.0.1:1/latest' }), '');
   });
 });

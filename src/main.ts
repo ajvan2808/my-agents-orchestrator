@@ -2,7 +2,7 @@ import { createApp } from './app';
 import { curateInbox } from './curate';
 import { loadConfig } from './config';
 import { startJobs } from './jobs';
-import { isLoopbackHost, publishedUrls } from './network';
+import { detectPublicIp, isLoopbackHost, publishedUrls } from './network';
 import { getSource, syncSource } from './sources';
 import { createHash, randomBytes } from 'node:crypto';
 
@@ -69,6 +69,10 @@ async function main() {
         console.error('Set KB_ADMIN_TOKEN (to manage workers in the dashboard) and/or KB_TOKENS="alice:<secret>:projX". Example:\n  KB_ADMIN_TOKEN=change-me npm run dev');
         process.exit(2);
       }
+      if (cfg.mode === 'vps' && !cfg.publicUrl) {
+        const ip = await detectPublicIp();
+        if (ip) cfg.publicUrl = `${cfg.tlsCert && cfg.tlsKey ? 'https' : 'http'}://${ip}:${cfg.port}`;
+      }
       const app = createApp(cfg);
       console.log(`Indexed ${await app.start()} cards`);
       const stop = startJobs(app.kb);
@@ -80,7 +84,7 @@ async function main() {
         const urls = publishedUrls(cfg);
         if (isLoopbackHost(cfg.host)) console.log('            workers:   this machine only (KB_HOST=127.0.0.1)');
         else {
-          console.log(`            workers:   other machines connect with a worker token at${urls.map((u) => `\n              ${u}`).join('') || '\n              (no network address detected)'}`);
+          console.log(`            workers:   other machines connect with a worker token at${urls.map((u) => `\n              ${u}`).join('') || '\n              (no network address detected)'}${cfg.mode === 'vps' && urls.length === 0 ? '\n              KB_MODE=vps: no public IP found. Set KB_PUBLIC_URL=http://<public-ip>:' + cfg.port : ''}`);
           if (!(cfg.tlsCert && cfg.tlsKey)) console.log('            note:      plain HTTP: tokens cross the network unencrypted. Fine on a trusted network; set KB_TLS_CERT/KB_TLS_KEY otherwise.');
         }
       });

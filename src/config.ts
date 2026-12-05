@@ -32,6 +32,12 @@ export interface Config {
   tlsKey: string;
   /** Address workers should use if it differs from what the machine can detect (e.g. a DNS name or a reverse proxy). */
   publicUrl: string;
+  /**
+   * 'local' (default): workers are on the same LAN, so the machine's LAN addresses are published. 'vps': the gateway runs on a cloud host,
+   * where the detected addresses are private and unreachable from outside, so only a public address (KB_PUBLIC_URL, or the cloud
+   * metadata service's external IP) is published.
+   */
+  mode: 'local' | 'vps';
   claudeBin: string;
   /** 'hash' (no deps, offline) | 'transformers:<hf-model-id>' (needs @huggingface/transformers) */
   embedder: string;
@@ -75,6 +81,7 @@ export function loadConfig(
     tlsCert: env.KB_TLS_CERT ?? '',
     tlsKey: env.KB_TLS_KEY ?? '',
     publicUrl: env.KB_PUBLIC_URL ?? '',
+    mode: env.KB_MODE === 'vps' ? 'vps' : 'local',
     claudeBin: env.KB_CLAUDE_BIN ?? 'claude',
     embedder: env.KB_EMBEDDER ?? 'hash',
     gitCommit: env.KB_GIT === '1',
