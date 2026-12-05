@@ -20,6 +20,7 @@ Biến môi trường chính (xem `infra/service/kb-gateway.env.example`):
 | `KB_ADMIN_TOKEN` | token vào dashboard / admin API (bắt buộc nếu muốn dùng dashboard) |
 | `KB_TOKENS` | worker cố định `name:token[:p1+p2]` (tuỳ chọn; có thể tạo worker trong dashboard) |
 | `KB_HOST` / `KB_PORT` | địa chỉ và cổng nghe. **Mặc định `0.0.0.0:8787`**: máy khác tới được, token worker là cổng duy nhất. `KB_HOST=127.0.0.1` để chỉ máy này |
+| `KB_MODE` | `local` (mặc định, worker cùng LAN) hoặc `vps`: chạy trên cloud, dashboard hiện IP công khai (tự lấy từ metadata GCP/AWS) thay vì IP nội bộ `10.x`. Không lấy được thì đặt `KB_PUBLIC_URL` |
 | `KB_ROOT`, `KB_DB`, `KB_INBOX`, `KB_DATA` | thư mục kho card, file index, inbox, mirror nguồn |
 | `KB_GIT=1` | tự commit thay đổi card nếu `KB_ROOT` là git repo |
 | `KB_EMBEDDER` | `hash` (mặc định) hoặc `transformers:<model>` (cần `npm i @huggingface/transformers`) |
@@ -109,3 +110,11 @@ node worker-kit/probe-responder.mjs --agent claude --url https://kb.example.com 
 - **Chất lượng tri thức:** card từ worker/probe/S4 có confidence thấp và nhãn "chưa kiểm chứng"; sửa/ghim/lưu trữ trong Dashboard → Cards.
 - **Sao lưu:** `KB_ROOT` (card, nên là git repo, `KB_GIT=1`) là nguồn sự thật. `KB_DB` dựng lại được bằng `npm run reindex` (nguồn S2 cần sync lại).
 - **Hạn mức LLM:** khi chạm giới hạn, gateway tạm dừng gọi CLI ~60 s và trả `pending`; cache/card vẫn phục vụ bình thường.
+
+
+
+| Phương án | Region | Ổ đĩa | Chi phí/tháng (ước tính) | Credit $10 trả đủ không? |
+|---|---|---|---|---|
+| **A. Miễn phí hoàn toàn** | Mỹ (`us-central1`, `us-west1`, `us-east1`) | 10GB **pd-standard** (HDD) | **$0**, nằm trong Free Tier | Còn nguyên credit |
+| **B. Mỹ + SSD** | Mỹ (như trên) | 10GB **pd-balanced** (SSD) | **~$1** (máy miễn phí, chỉ trả tiền ổ đĩa) | Dư ~$9 |
+| **C. Singapore + SSD** | `asia-southeast1` | 10GB pd-balanced | ~$7,54 (máy) + $1,10 (ổ đĩa) ≈ **$8,6** | Vừa đủ, nhưng xem lưu ý về IP |
