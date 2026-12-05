@@ -133,12 +133,17 @@ const VIEWS = {
     const q = sessionStorage.getItem('kb_q') || '';
     const list = await api('GET', 'cards?limit=100&q=' + encodeURIComponent(q));
     m.innerHTML = `<div class="row"><input id="q" placeholder="Tìm card…" value="${esc(q)}" style="flex:1"><button class="b" id="s">Tìm</button><button class="b g" id="ri">Reindex</button></div>
-      <div class="card"><table><tr><th>ID</th><th>Câu hỏi / đáp án</th><th>Nguồn gốc</th><th>Tin cậy</th><th>Trạng thái</th></tr>
-      ${list.map(c => `<tr data-id="${esc(c.id)}" style="cursor:pointer"><td>${esc(c.id)}<br><span class="tag">${esc(c.project)}</span></td><td><b>${esc(c.question)}</b><br><span class="mut">${esc(c.l0)}</span></td><td>${esc(c.origin)}</td><td>${c.confidence}</td><td>${c.pinned ? '📌 ' : ''}${c.flag ? '<span class="warn">cần kiểm chứng</span>' : '<span class="ok">ok</span>'}</td></tr>`).join('')}</table></div><div id="detail"></div>`;
+      <div class="card"><table><tr><th>ID</th><th>Câu hỏi / đáp án</th><th>Nguồn gốc</th><th>Tin cậy</th><th>Trạng thái</th><th></th></tr>
+      ${list.map(c => `<tr data-id="${esc(c.id)}" style="cursor:pointer"><td>${esc(c.id)}<br><span class="tag">${esc(c.project)}</span></td><td><b>${esc(c.question)}</b><br><span class="mut">${esc(c.l0)}</span></td><td>${esc(c.origin)}</td><td>${c.confidence}</td><td>${c.pinned ? '📌 ' : ''}${c.flag ? '<span class="warn">cần kiểm chứng</span>' : '<span class="ok">ok</span>'}</td><td><button class="b r" data-del="${esc(c.id)}">Xoá</button></td></tr>`).join('') || '<tr><td colspan="6" class="mut">Không có card nào.</td></tr>'}</table></div><div id="detail"></div>`;
     const go = () => { sessionStorage.setItem('kb_q', $('#q').value); render(); };
     $('#s').onclick = go; $('#q').onkeydown = (e) => e.key === 'Enter' && go();
     $('#ri').onclick = async () => { const r = await api('POST', 'reindex'); toast('Đã reindex ' + r.cards + ' card'); };
     m.querySelectorAll('tr[data-id]').forEach(tr => tr.onclick = () => card(tr.dataset.id));
+    m.querySelectorAll('button[data-del]').forEach(b => b.onclick = async (e) => {
+      e.stopPropagation(); // do not open the detail view
+      if (!confirm('Xoá card ' + b.dataset.del + '? Card được chuyển vào thư mục archive (khôi phục được bằng cách chép file về cards/ rồi Reindex).')) return;
+      await api('DELETE', 'cards/' + encodeURIComponent(b.dataset.del)); toast('Đã xoá ' + b.dataset.del); render();
+    });
   },
 
   async 'Tài liệu'(m) {
@@ -260,11 +265,11 @@ async function card(id) {
     <label>L0<textarea id="c0" style="min-height:60px">${esc(c.l0)}</textarea></label><label>L1<textarea id="c1">${esc(c.l1)}</textarea></label><label>L2<textarea id="c2">${esc(c.l2)}</textarea></label>
     <div class="row" style="margin-top:8px"><label>Tin cậy<input id="cc" type="number" step="0.05" min="0" max="1" value="${c.confidence}" style="width:90px"></label><label>TTL (ngày)<input id="ct" type="number" value="${c.ttlDays}" style="width:90px"></label>
       <label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="cp" ${c.pinned?'checked':''}> ghim (luôn coi là mới)</label></div>
-    <div class="row"><button class="b" id="csave">Lưu</button><button class="b g" id="cver">Lưu &amp; đánh dấu đã kiểm chứng</button><button class="b r" id="cdel">Lưu trữ (xoá khỏi kho)</button></div></div>`;
+    <div class="row"><button class="b" id="csave">Lưu</button><button class="b g" id="cver">Lưu &amp; đánh dấu đã kiểm chứng</button><button class="b r" id="cdel">Xoá card (chuyển vào archive)</button></div></div>`;
   const body = (rev) => ({ questions: $('#cq').value.split('\n').map(x => x.trim()).filter(Boolean), l0: $('#c0').value, l1: $('#c1').value, l2: $('#c2').value, confidence: Number($('#cc').value), ttl_days: Number($('#ct').value), pinned: $('#cp').checked, reverify: rev });
   $('#csave').onclick = async () => { await api('PUT', 'cards/' + id, body(false)); toast('Đã lưu'); };
   $('#cver').onclick = async () => { await api('PUT', 'cards/' + id, body(true)); toast('Đã lưu & xác nhận'); render(); };
-  $('#cdel').onclick = async () => { if (confirm('Lưu trữ card này?')) { await api('DELETE', 'cards/' + id); render(); } };
+  $('#cdel').onclick = async () => { if (confirm('Xoá card này? (chuyển vào archive)')) { await api('DELETE', 'cards/' + id); toast('Đã xoá ' + id); render(); } };
   d.scrollIntoView({ behavior: 'smooth' });
 }
 boot();
