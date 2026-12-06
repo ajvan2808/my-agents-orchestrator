@@ -58,26 +58,38 @@ describe('choosing which address to publish (same rules as PIA Cowork pickLanIP)
 });
 
 describe('published address', () => {
-  it('listens on every interface by default (no config); KB_HOST narrows it', () => {
+  it('listens on every interface by default (no config); KOA_HOST narrows it', () => {
     assert.equal(loadConfig({}).host, '0.0.0.0');
-    assert.equal(loadConfig({ KB_HOST: '127.0.0.1' }).host, '127.0.0.1');
-    assert.equal(loadConfig({ KB_HOST: '10.1.1.1' }).host, '10.1.1.1');
+    assert.equal(loadConfig({ KOA_HOST: '127.0.0.1' }).host, '127.0.0.1');
+    assert.equal(loadConfig({ KOA_HOST: '10.1.1.1' }).host, '10.1.1.1');
   });
 
   it('rejects half-configured TLS at startup instead of silently serving plain HTTP', () => {
-    assert.throws(() => loadConfig({ KB_TLS_CERT: '/x.pem' }), /KB_TLS_CERT and KB_TLS_KEY/);
-    assert.throws(() => loadConfig({ KB_TLS_KEY: '/x.pem' }), /KB_TLS_CERT and KB_TLS_KEY/);
+    assert.throws(() => loadConfig({ KOA_TLS_CERT: '/x.pem' }), /KOA_TLS_CERT and KOA_TLS_KEY/);
+    assert.throws(() => loadConfig({ KOA_TLS_KEY: '/x.pem' }), /KOA_TLS_CERT and KOA_TLS_KEY/);
+  });
+
+  it('KB_* env vars still work as a fallback when KOA_* are unset, and KOA_* wins when both are set', () => {
+    assert.equal(loadConfig({ KB_HOST: '127.0.0.1' }).host, '127.0.0.1');
+    assert.equal(loadConfig({ KB_HOST: '127.0.0.1', KOA_HOST: '10.9.9.9' }).host, '10.9.9.9');
+    assert.equal(loadConfig({ KB_PORT: '9001' }).port, 9001);
+    assert.equal(loadConfig({ KB_MODE: 'vps' }).mode, 'vps');
+    assert.equal(loadConfig({ KB_PUBLIC_URL: 'https://example.test/' }).publicUrl, 'https://example.test/');
+    assert.equal(loadConfig({ KB_ADMIN_TOKEN: 'adm-legacy' }).adminToken, 'adm-legacy');
+    assert.equal(loadConfig({ KB_TOKENS: 'alice:tok-a' }).tokens.size, 1);
+    assert.equal(loadConfig({ KB_TLS_CERT: '/c.pem', KB_TLS_KEY: '/k.pem' }).tlsCert, '/c.pem');
+    assert.throws(() => loadConfig({ KB_TLS_CERT: '/x.pem' }), /KOA_TLS_CERT and KOA_TLS_KEY/);
   });
 
   it('publishes nothing while loopback-only, the real LAN address when remote, and honours a public URL / TLS', () => {
-    assert.deepEqual(publishedUrls(loadConfig({ KB_HOST: '127.0.0.1' })), []);
-    assert.deepEqual(publishedUrls(loadConfig({ KB_HOST: '10.1.1.1', KB_PORT: '9000' })), ['http://10.1.1.1:9000/mcp']);
-    assert.deepEqual(publishedUrls(loadConfig({ KB_PUBLIC_URL: 'https://kb.corp.example/' })), ['https://kb.corp.example/mcp']);
-    assert.deepEqual(publishedUrls(loadConfig({ KB_PUBLIC_URL: 'https://kb.corp.example/mcp' })), ['https://kb.corp.example/mcp']);
+    assert.deepEqual(publishedUrls(loadConfig({ KOA_HOST: '127.0.0.1' })), []);
+    assert.deepEqual(publishedUrls(loadConfig({ KOA_HOST: '10.1.1.1', KOA_PORT: '9000' })), ['http://10.1.1.1:9000/mcp']);
+    assert.deepEqual(publishedUrls(loadConfig({ KOA_PUBLIC_URL: 'https://koa.corp.example/' })), ['https://koa.corp.example/mcp']);
+    assert.deepEqual(publishedUrls(loadConfig({ KOA_PUBLIC_URL: 'https://koa.corp.example/mcp' })), ['https://koa.corp.example/mcp']);
     const wild = publishedUrls(loadConfig({}));
     for (const u of wild) assert.match(u, /^http:\/\/\d+\.\d+\.\d+\.\d+:8787\/mcp$/);
     if (lanIp) assert.ok(wild.includes(`http://${lanIp}:8787/mcp`));
-    assert.ok(publishedUrls(loadConfig({ KB_HOST: '10.1.1.1', KB_TLS_CERT: '/c', KB_TLS_KEY: '/k' }))[0].startsWith('https://'));
+    assert.ok(publishedUrls(loadConfig({ KOA_HOST: '10.1.1.1', KOA_TLS_CERT: '/c', KOA_TLS_KEY: '/k' }))[0].startsWith('https://'));
   });
 
   it('the admin API reports the address to give workers (what the dashboard shows)', async () => {
@@ -123,16 +135,16 @@ describe('serving HTTPS directly (no reverse proxy needed)', () => {
   });
 });
 
-describe('KB_MODE=vps', () => {
+describe('KOA_MODE=vps', () => {
   const nets = { eth0: [{ address: '10.128.0.3', family: 'IPv4', internal: false }] } as unknown as Parameters<typeof publishedUrls>[1];
   it('local mode (default) publishes the LAN address; vps mode refuses to publish a private one', () => {
-    assert.deepEqual(publishedUrls(loadConfig({ KB_PORT: '8787' }), nets), ['http://10.128.0.3:8787/mcp']);
-    assert.deepEqual(publishedUrls(loadConfig({ KB_PORT: '8787', KB_MODE: 'vps' }), nets), []);
+    assert.deepEqual(publishedUrls(loadConfig({ KOA_PORT: '8787' }), nets), ['http://10.128.0.3:8787/mcp']);
+    assert.deepEqual(publishedUrls(loadConfig({ KOA_PORT: '8787', KOA_MODE: 'vps' }), nets), []);
   });
-  it('vps mode uses KB_PUBLIC_URL, and still publishes a genuinely public interface address', () => {
-    assert.deepEqual(publishedUrls(loadConfig({ KB_MODE: 'vps', KB_PUBLIC_URL: 'http://34.1.2.3:8787' }), nets), ['http://34.1.2.3:8787/mcp']);
+  it('vps mode uses KOA_PUBLIC_URL, and still publishes a genuinely public interface address', () => {
+    assert.deepEqual(publishedUrls(loadConfig({ KOA_MODE: 'vps', KOA_PUBLIC_URL: 'http://34.1.2.3:8787' }), nets), ['http://34.1.2.3:8787/mcp']);
     const pub = { eth0: [{ address: '34.1.2.3', family: 'IPv4', internal: false }] } as unknown as Parameters<typeof publishedUrls>[1];
-    assert.deepEqual(publishedUrls(loadConfig({ KB_PORT: '8787', KB_MODE: 'vps' }), pub), ['http://34.1.2.3:8787/mcp']);
+    assert.deepEqual(publishedUrls(loadConfig({ KOA_PORT: '8787', KOA_MODE: 'vps' }), pub), ['http://34.1.2.3:8787/mcp']);
   });
   it('detectPublicIp reads the GCP metadata external IP (sending the Metadata-Flavor header) and returns "" when unreachable', async () => {
     let flavor = '';

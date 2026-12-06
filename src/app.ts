@@ -54,7 +54,7 @@ export function createApp(cfg: Config, opts: { runner?: Runner; embedder?: Embed
       }
 
       if (p.startsWith('/admin/api')) {
-        if (!cfg.adminToken) return send(res, 503, { error: 'admin API disabled: set KB_ADMIN_TOKEN' });
+        if (!cfg.adminToken) return send(res, 503, { error: 'admin API disabled: set KOA_ADMIN_TOKEN' });
         if (!isAdmin(kb, req)) return send(res, 401, { error: 'unauthorized' });
         return await handleAdmin(kb, service, req, res, url);
       }

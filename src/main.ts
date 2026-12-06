@@ -57,7 +57,7 @@ async function main() {
       if (!rest[0]) usage();
       const app = createApp(cfg);
       await app.start();
-      const token = `kbw_${randomBytes(24).toString('base64url')}`;
+      const token = `koa_${randomBytes(24).toString('base64url')}`;
       app.kb.db
         .prepare('INSERT INTO workers (name, token_hash, projects, created) VALUES (?,?,?,?)')
         .run(rest[0], createHash('sha256').update(token).digest('hex'), JSON.stringify((rest[1] ?? '').split(',').filter(Boolean)), new Date().toISOString());
@@ -66,7 +66,7 @@ async function main() {
     }
     case 'serve': {
       if (cfg.tokens.size === 0 && !cfg.adminToken) {
-        console.error('Set KB_ADMIN_TOKEN (to manage workers in the dashboard) and/or KB_TOKENS="alice:<secret>:projX". Example:\n  KB_ADMIN_TOKEN=change-me npm run dev');
+        console.error('Set KOA_ADMIN_TOKEN (to manage workers in the dashboard) and/or KOA_TOKENS="alice:<secret>:projX". Example:\n  KOA_ADMIN_TOKEN=change-me npm run dev');
         process.exit(2);
       }
       if (cfg.mode === 'vps' && !cfg.publicUrl) {
@@ -77,15 +77,15 @@ async function main() {
       console.log(`Indexed ${await app.start()} cards`);
       const stop = startJobs(app.kb);
       app.server.listen(cfg.port, cfg.host, () => {
-        console.log(`kb gateway  listening on ${cfg.host}:${cfg.port}`);
+        console.log(`koa gateway listening on ${cfg.host}:${cfg.port}`);
         console.log(`            MCP:       http://${cfg.host}:${cfg.port}/mcp`);
-        console.log(`            dashboard: http://${cfg.host}:${cfg.port}/dashboard ${cfg.adminToken ? '' : '(disabled: no KB_ADMIN_TOKEN)'}`);
+        console.log(`            dashboard: http://${cfg.host}:${cfg.port}/dashboard ${cfg.adminToken ? '' : '(disabled: no KOA_ADMIN_TOKEN)'}`);
         console.log(`            embedder: ${app.kb.embedder.name} · claude bin: ${cfg.claudeBin}`);
         const urls = publishedUrls(cfg);
-        if (isLoopbackHost(cfg.host)) console.log('            workers:   this machine only (KB_HOST=127.0.0.1)');
+        if (isLoopbackHost(cfg.host)) console.log('            workers:   this machine only (KOA_HOST=127.0.0.1)');
         else {
-          console.log(`            workers:   other machines connect with a worker token at${urls.map((u) => `\n              ${u}`).join('') || '\n              (no network address detected)'}${cfg.mode === 'vps' && urls.length === 0 ? '\n              KB_MODE=vps: no public IP found. Set KB_PUBLIC_URL=http://<public-ip>:' + cfg.port : ''}`);
-          if (!(cfg.tlsCert && cfg.tlsKey)) console.log('            note:      plain HTTP: tokens cross the network unencrypted. Fine on a trusted network; set KB_TLS_CERT/KB_TLS_KEY otherwise.');
+          console.log(`            workers:   other machines connect with a worker token at${urls.map((u) => `\n              ${u}`).join('') || '\n              (no network address detected)'}${cfg.mode === 'vps' && urls.length === 0 ? '\n              KOA_MODE=vps: no public IP found. Set KOA_PUBLIC_URL=http://<public-ip>:' + cfg.port : ''}`);
+          if (!(cfg.tlsCert && cfg.tlsKey)) console.log('            note:      plain HTTP: tokens cross the network unencrypted. Fine on a trusted network; set KOA_TLS_CERT/KOA_TLS_KEY otherwise.');
         }
       });
       const shutdown = () => {

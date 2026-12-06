@@ -9,7 +9,7 @@ import { PROBE_SYSTEM, mcpUrl, probeCommand, renderSkill, rulesBlock, scopeText,
 import { MockRunner, listen, synthReply, testApp, until } from './helpers';
 
 const URL_ = 'http://127.0.0.1:8787/mcp';
-const TOKEN = 'kbw_testtoken_0123456789';
+const TOKEN = 'koa_testtoken_0123456789';
 const U = ['--scope', 'user'];
 
 interface Sandbox {
@@ -79,9 +79,9 @@ describe('rules block helper', () => {
   it('upsertBlock appends once and replaces in place', () => {
     const b1 = rulesBlock({ centralize: false });
     const once = upsertBlock('# mine\n', b1);
-    assert.equal(countOf(once, 'kb-worker-kit:begin'), 1);
+    assert.equal(countOf(once, 'koa-worker-kit:begin'), 1);
     const twice = upsertBlock(once, rulesBlock({ centralize: true }));
-    assert.equal(countOf(twice, 'kb-worker-kit:begin'), 1);
+    assert.equal(countOf(twice, 'koa-worker-kit:begin'), 1);
     assert.match(twice, /không tự web-search/);
     assert.ok(twice.startsWith('# mine'));
   });
@@ -98,13 +98,13 @@ describe('install: claude', () => {
       for (let i = 0; i < 2; i++) assert.equal(s.install([...U, '--agent', 'claude', '--url', URL_, '--token', TOKEN, '--block-web'], { fakes: ['claude'] }).status, 0);
       const set = JSON.parse(read(path.join(dir, 'settings.json')));
       assert.equal(set.theme, 'dark');
-      assert.ok(set.permissions.allow.includes('Bash(ls)') && set.permissions.allow.includes('mcp__kb__await_answer'));
+      assert.ok(set.permissions.allow.includes('Bash(ls)') && set.permissions.allow.includes('mcp__koa__await_answer'));
       assert.deepEqual(set.permissions.deny, ['WebSearch', 'WebFetch']);
-      assert.equal(countOf(read(path.join(dir, 'CLAUDE.md')), 'kb-worker-kit:begin'), 1);
-      assert.ok(fs.existsSync(path.join(dir, 'skills/kb-research/SKILL.md')));
+      assert.equal(countOf(read(path.join(dir, 'CLAUDE.md')), 'koa-worker-kit:begin'), 1);
+      assert.ok(fs.existsSync(path.join(dir, 'skills/koa-research/SKILL.md')));
       const adds = s.logLines().filter((l) => l.startsWith('claude mcp add'));
       assert.equal(adds.length, 2);
-      assert.match(adds[0], /--transport http --scope user kb http:\/\/127\.0\.0\.1:8787\/mcp --header Authorization: Bearer kbw_testtoken/);
+      assert.match(adds[0], /--transport http --scope user koa http:\/\/127\.0\.0\.1:8787\/mcp --header Authorization: Bearer koa_testtoken/);
     } finally {
       s.cleanup();
     }
@@ -113,7 +113,7 @@ describe('install: claude', () => {
     const s = sandbox();
     try {
       assert.equal(s.install([...U, '--url', URL_, '--token', TOKEN, '--no-mcp']).status, 0);
-      assert.ok(fs.existsSync(path.join(s.home, '.claude/skills/kb-research/SKILL.md')));
+      assert.ok(fs.existsSync(path.join(s.home, '.claude/skills/koa-research/SKILL.md')));
     } finally {
       s.cleanup();
     }
@@ -126,11 +126,11 @@ describe('install: codex', () => {
     try {
       for (let i = 0; i < 2; i++) assert.equal(s.install([...U, '--agent', 'codex', '--url', URL_, '--token', TOKEN], { fakes: ['codex'] }).status, 0);
       const adds = s.logLines().filter((l) => l.startsWith('codex mcp add'));
-      assert.equal(adds[0], `codex mcp add kb --url ${URL_} --bearer-token-env-var KB_TOKEN`);
-      assert.ok(s.logLines().some((l) => l === 'codex mcp remove kb'), 'replaces an older registration');
+      assert.equal(adds[0], `codex mcp add koa --url ${URL_} --bearer-token-env-var KOA_TOKEN`);
+      assert.ok(s.logLines().some((l) => l === 'codex mcp remove koa'), 'replaces an older registration');
       const agentsMd = path.join(s.codexHome, 'AGENTS.md');
-      assert.equal(countOf(read(agentsMd), 'kb-worker-kit:begin'), 1);
-      assert.ok(fs.existsSync(path.join(s.home, '.agents/skills/kb-research/SKILL.md')));
+      assert.equal(countOf(read(agentsMd), 'koa-worker-kit:begin'), 1);
+      assert.ok(fs.existsSync(path.join(s.home, '.agents/skills/koa-research/SKILL.md')));
       for (const f of [...allFiles(s.home), ...allFiles(s.codexHome)]) assert.ok(!read(f).includes(TOKEN), `token must not be written to ${f}`);
     } finally {
       s.cleanup();
@@ -142,34 +142,34 @@ describe('install: codex', () => {
     try {
       const r = s.install([...U, '--agent', 'codex', '--url', URL_], { fakes: ['codex'] });
       assert.equal(r.status, 0);
-      assert.match(r.out, /export KB_TOKEN=/);
+      assert.match(r.out, /export KOA_TOKEN=/);
     } finally {
       s.cleanup();
     }
   });
 
-  it('--token-in-config: valid TOML, chmod 600, one block after re-runs, refuses to clobber a foreign [mcp_servers.kb]', () => {
+  it('--token-in-config: valid TOML, chmod 600, one block after re-runs, refuses to clobber a foreign [mcp_servers.koa]', () => {
     const s = sandbox();
     try {
       fs.writeFileSync(path.join(s.codexHome, 'config.toml'), 'model = "gpt-x"\n\n[tools]\nfoo = 1\n');
       for (let i = 0; i < 2; i++) assert.equal(s.install([...U, '--agent', 'codex', '--token-in-config', '--url', URL_, '--token', TOKEN]).status, 0, 'works even without codex on PATH');
       const cfg = path.join(s.codexHome, 'config.toml');
-      assert.equal(countOf(read(cfg), 'kb-worker-kit:begin'), 1);
+      assert.equal(countOf(read(cfg), 'koa-worker-kit:begin'), 1);
       assert.equal(fs.statSync(cfg).mode & 0o777, 0o600);
       const parsed = toml(cfg);
       if (parsed) {
         assert.equal(parsed.model, 'gpt-x');
         assert.equal(parsed.tools.foo, 1);
-        assert.deepEqual(parsed.mcp_servers.kb, { url: URL_, http_headers: { Authorization: `Bearer ${TOKEN}` } });
+        assert.deepEqual(parsed.mcp_servers.koa, { url: URL_, http_headers: { Authorization: `Bearer ${TOKEN}` } });
       }
 
       const s2 = sandbox();
       try {
-        fs.writeFileSync(path.join(s2.codexHome, 'config.toml'), '[mcp_servers.kb]\nurl = "http://elsewhere/mcp"\n');
+        fs.writeFileSync(path.join(s2.codexHome, 'config.toml'), '[mcp_servers.koa]\nurl = "http://elsewhere/mcp"\n');
         const before = read(path.join(s2.codexHome, 'config.toml'));
         const r = s2.install([...U, '--agent', 'codex', '--token-in-config', '--url', URL_, '--token', TOKEN]);
         assert.equal(r.status, 1);
-        assert.match(r.out, /already defines \[mcp_servers\.kb\]/);
+        assert.match(r.out, /already defines \[mcp_servers\.koa\]/);
         assert.equal(read(path.join(s2.codexHome, 'config.toml')), before, 'file untouched on conflict');
       } finally {
         s2.cleanup();
@@ -212,7 +212,7 @@ describe('install: codex', () => {
       fs.writeFileSync(path.join(s.codexHome, 'AGENTS.override.md'), '# override\n');
       const r = s.install([...U, '--agent', 'codex', '--url', URL_, '--no-mcp']);
       assert.equal(r.status, 0);
-      assert.match(read(path.join(s.codexHome, 'AGENTS.override.md')), /kb-worker-kit:begin/);
+      assert.match(read(path.join(s.codexHome, 'AGENTS.override.md')), /koa-worker-kit:begin/);
       assert.ok(!fs.existsSync(path.join(s.codexHome, 'AGENTS.md')));
     } finally {
       s.cleanup();
@@ -221,7 +221,7 @@ describe('install: codex', () => {
 });
 
 describe('install: agy', () => {
-  it('uses `agy mcp add` (flags before the name), allows mcp(kb/*), keeps existing settings, token file is 600', () => {
+  it('uses `agy mcp add` (flags before the name), allows mcp(koa/*), keeps existing settings, token file is 600', () => {
     const s = sandbox();
     try {
       const sf = path.join(s.home, '.gemini/antigravity-cli/settings.json');
@@ -229,12 +229,12 @@ describe('install: agy', () => {
       fs.writeFileSync(sf, JSON.stringify({ colorScheme: 'light', permissions: { allow: ['command(git)'] } }));
       for (let i = 0; i < 2; i++) assert.equal(s.install([...U, '--agent', 'agy', '--url', URL_, '--token', TOKEN], { fakes: ['agy'] }).status, 0);
       const add = s.logLines().find((l) => l.startsWith('agy mcp add'))!;
-      assert.equal(add, `agy mcp add --header Authorization: Bearer ${TOKEN} kb ${URL_}`);
+      assert.equal(add, `agy mcp add --header Authorization: Bearer ${TOKEN} koa ${URL_}`);
       const set = JSON.parse(read(sf));
       assert.equal(set.colorScheme, 'light');
-      assert.deepEqual(set.permissions.allow, ['command(git)', 'mcp(kb/*)']);
-      assert.equal(countOf(read(path.join(s.home, '.gemini/AGENTS.md')), 'kb-worker-kit:begin'), 1);
-      assert.ok(fs.existsSync(path.join(s.home, '.gemini/config/skills/kb-research/SKILL.md')));
+      assert.deepEqual(set.permissions.allow, ['command(git)', 'mcp(koa/*)']);
+      assert.equal(countOf(read(path.join(s.home, '.gemini/AGENTS.md')), 'koa-worker-kit:begin'), 1);
+      assert.ok(fs.existsSync(path.join(s.home, '.gemini/config/skills/koa-research/SKILL.md')));
     } finally {
       s.cleanup();
     }
@@ -248,8 +248,8 @@ describe('install: agy', () => {
       fs.writeFileSync(mf, JSON.stringify({ mcpServers: { other: { command: 'x' } } }));
       for (let i = 0; i < 2; i++) assert.equal(s.install([...U, '--agent', 'agy', '--url', URL_, '--token', TOKEN]).status, 0);
       const cfg = JSON.parse(read(mf));
-      assert.deepEqual(Object.keys(cfg.mcpServers).sort(), ['kb', 'other']);
-      assert.deepEqual(cfg.mcpServers.kb, { disabled: false, serverUrl: URL_, headers: { Authorization: `Bearer ${TOKEN}` } });
+      assert.deepEqual(Object.keys(cfg.mcpServers).sort(), ['koa', 'other']);
+      assert.deepEqual(cfg.mcpServers.koa, { disabled: false, serverUrl: URL_, headers: { Authorization: `Bearer ${TOKEN}` } });
       assert.equal(fs.statSync(mf).mode & 0o777, 0o600);
     } finally {
       s.cleanup();
@@ -279,7 +279,7 @@ describe('install: selection', () => {
       const r = s.install([...U, '--agent', 'auto', '--url', URL_, '--token', TOKEN, '--no-mcp'], { fakes: ['claude', 'codex'] });
       assert.equal(r.status, 0);
       assert.match(r.out, /detected: claude, codex/);
-      assert.ok(fs.existsSync(path.join(s.home, '.claude/skills/kb-research/SKILL.md')));
+      assert.ok(fs.existsSync(path.join(s.home, '.claude/skills/koa-research/SKILL.md')));
       assert.ok(fs.existsSync(path.join(s.codexHome, 'AGENTS.md')));
       assert.ok(!fs.existsSync(path.join(s.home, '.gemini')));
     } finally {
@@ -292,7 +292,7 @@ describe('install: selection', () => {
       const r = s2.install([...U, '--agent', 'agy,claude', '--url', URL_, '--token', TOKEN, '--no-mcp']);
       assert.equal(r.status, 1);
       assert.match(r.out, /\[agy\] FAILED/);
-      assert.ok(fs.existsSync(path.join(s2.home, '.claude/skills/kb-research/SKILL.md')), 'claude still installed');
+      assert.ok(fs.existsSync(path.join(s2.home, '.claude/skills/koa-research/SKILL.md')), 'claude still installed');
     } finally {
       s2.cleanup();
     }
@@ -320,7 +320,7 @@ describe('install: selection', () => {
       assert.equal(r.status, 0);
       assert.match(r.out, new RegExp(URL_.replace(/\./g, '\\.')));
       assert.match(r.out, /Authorization: Bearer/);
-      assert.match(r.out, /kb-worker-kit:begin/);
+      assert.match(r.out, /koa-worker-kit:begin/);
       assert.deepEqual(fs.readdirSync(s.home), []);
     } finally {
       s.cleanup();
@@ -421,9 +421,9 @@ describe('scope text, skill template and project-bound URL', () => {
     assert.match(scopeText({}), /tri thức nội bộ của team/);
   });
   it('renderSkill yields valid, quoted YAML even when the topic has quotes and colons', () => {
-    const tpl = read(path.resolve('worker-kit/skills/kb-research/SKILL.md'));
+    const tpl = read(path.resolve('worker-kit/skills/koa-research/SKILL.md'));
     const out = renderSkill(tpl, { topic: 'Dự án "Billing": API: thanh toán' });
-    const fm = /^---\ndescription: (.*)\n---|^---\nname: kb-research\ndescription: (.*)\n---/.exec(out)!;
+    const fm = /^---\ndescription: (.*)\n---|^---\nname: koa-research\ndescription: (.*)\n---/.exec(out)!;
     const desc = JSON.parse(fm[1] ?? fm[2]);
     assert.match(desc, /Dự án "Billing": API: thanh toán/);
     assert.match(desc, /KHÔNG dùng cho câu hỏi chung/);
@@ -461,27 +461,27 @@ describe('install: project scope', () => {
 
       assert.deepEqual(fs.readdirSync(s.home), [], 'nothing is written to the user’s home');
       assert.deepEqual(fs.readdirSync(s.codexHome), []);
-      const skill = read(path.join(s.proj, '.claude/skills/kb-research/SKILL.md'));
+      const skill = read(path.join(s.proj, '.claude/skills/koa-research/SKILL.md'));
       assert.match(skill, /Dự án Billing: API thanh toán & quy ước/);
       assert.match(skill, /KHÔNG dùng cho câu hỏi chung/);
       const rules = read(path.join(s.proj, 'CLAUDE.local.md'));
-      assert.equal(countOf(rules, 'kb-worker-kit:begin'), 1);
+      assert.equal(countOf(rules, 'koa-worker-kit:begin'), 1);
       assert.match(rules, /Phạm vi: Dự án Billing/);
-      assert.match(rules, /Câu hỏi chung[^\n]*KHÔNG dùng kb/);
+      assert.match(rules, /Câu hỏi chung[^\n]*KHÔNG dùng koa/);
       assert.ok(!fs.existsSync(path.join(s.proj, 'CLAUDE.md')));
       const set = JSON.parse(read(path.join(s.proj, '.claude/settings.local.json')));
-      assert.ok(set.permissions.allow.includes('mcp__kb__ask'));
+      assert.ok(set.permissions.allow.includes('mcp__koa__ask'));
       assert.equal(set.permissions.deny, undefined);
 
       const lines = s.logLines();
       const i = lines.findIndex((l) => l.startsWith('claude mcp add'));
-      assert.equal(lines[i], `claude mcp add --transport http --scope local kb ${URL_}?project=billing --header Authorization: Bearer ${TOKEN}`);
+      assert.equal(lines[i], `claude mcp add --transport http --scope local koa ${URL_}?project=billing --header Authorization: Bearer ${TOKEN}`);
       assert.equal(lines[i - 1], `CWD ${fs.realpathSync(s.proj)}`, 'registered from inside the project, so it is scoped to it');
-      assert.ok(lines.some((l) => l === 'claude mcp remove --scope local kb'));
+      assert.ok(lines.some((l) => l === 'claude mcp remove --scope local koa'));
 
       const ex = excludeOf(s.proj);
-      assert.equal(countOf(ex, 'kb-worker-kit:begin'), 1, 'one exclude block after two runs');
-      for (const f of ['.claude/settings.local.json', 'CLAUDE.local.md', '.claude/skills/kb-research/']) assert.ok(ex.includes(f), f);
+      assert.equal(countOf(ex, 'koa-worker-kit:begin'), 1, 'one exclude block after two runs');
+      for (const f of ['.claude/settings.local.json', 'CLAUDE.local.md', '.claude/skills/koa-research/']) assert.ok(ex.includes(f), f);
       assert.equal(git(s.proj, 'status', '--porcelain').trim(), '', 'git sees none of the kit’s files');
     } finally {
       s.cleanup();
@@ -494,14 +494,14 @@ describe('install: project scope', () => {
       gitInit(s.proj);
       const r = s.install(['--agent', 'claude', '--dir', s.proj, '--share', '--block-web', '--url', URL_, '--token', TOKEN], { fakes: ['claude'] });
       assert.equal(r.status, 0);
-      assert.match(read(path.join(s.proj, 'CLAUDE.md')), /kb-worker-kit:begin/);
+      assert.match(read(path.join(s.proj, 'CLAUDE.md')), /koa-worker-kit:begin/);
       assert.ok(!fs.existsSync(path.join(s.proj, 'CLAUDE.local.md')));
       assert.deepEqual(JSON.parse(read(path.join(s.proj, '.claude/settings.local.json'))).permissions.deny, ['WebSearch', 'WebFetch']);
       assert.match(r.out, /MỌI prompt trong dự án/);
       const status = git(s.proj, 'status', '--porcelain');
       assert.match(status, /CLAUDE\.md/);
       assert.match(status, /\.claude\//, 'the shared skill is visible to git');
-      assert.ok(!excludeOf(s.proj).includes('kb-research'));
+      assert.ok(!excludeOf(s.proj).includes('koa-research'));
     } finally {
       s.cleanup();
     }
@@ -523,16 +523,16 @@ describe('install: project scope', () => {
       assert.equal(r.status, 0);
       const cfg = path.join(s.proj, '.codex/config.toml');
       const parsed = toml(cfg);
-      if (parsed) assert.deepEqual(parsed.mcp_servers.kb, { url: `${URL_}?project=billing`, bearer_token_env_var: 'KB_TOKEN' });
+      if (parsed) assert.deepEqual(parsed.mcp_servers.koa, { url: `${URL_}?project=billing`, bearer_token_env_var: 'KOA_TOKEN' });
       assert.match(read(path.join(s.proj, 'AGENTS.md')), /Phạm vi: Dự án Billing/);
-      assert.ok(fs.existsSync(path.join(s.proj, '.agents/skills/kb-research/SKILL.md')));
+      assert.ok(fs.existsSync(path.join(s.proj, '.agents/skills/koa-research/SKILL.md')));
       assert.deepEqual(fs.readdirSync(s.home), []);
       assert.deepEqual(fs.readdirSync(s.codexHome), []);
       assert.ok(!s.logLines().some((l) => l.startsWith('codex mcp')), 'project scope never uses the global `codex mcp add`');
       const real = fs.realpathSync(s.proj);
       assert.ok(r.out.includes(`[projects.${JSON.stringify(real)}]`), 'trust snippet uses the REAL path');
       assert.match(r.out, /trust_level = "trusted"/);
-      assert.match(r.out, /export KB_TOKEN=/);
+      assert.match(r.out, /export KOA_TOKEN=/);
       for (const f of allFiles(s.proj).filter((f) => !f.includes('/.git/'))) assert.ok(!read(f).includes(TOKEN), `token must not be written to ${f}`);
       const ex = excludeOf(s.proj);
       assert.ok(ex.includes('.codex/config.toml'));
@@ -550,7 +550,7 @@ describe('install: project scope', () => {
       const cfg = path.join(s.proj, '.codex/config.toml');
       assert.equal(fs.statSync(cfg).mode & 0o777, 0o600);
       const parsed = toml(cfg);
-      if (parsed) assert.equal(parsed.mcp_servers.kb.http_headers.Authorization, `Bearer ${TOKEN}`);
+      if (parsed) assert.equal(parsed.mcp_servers.koa.http_headers.Authorization, `Bearer ${TOKEN}`);
     } finally {
       s.cleanup();
     }
@@ -563,14 +563,14 @@ describe('install: project scope', () => {
       const r = s.install(['--agent', 'agy', '--dir', s.proj, '--project', 'billing', '--topic', TOPIC, '--url', URL_, '--token', TOKEN], { fakes: ['agy'] });
       assert.equal(r.status, 0);
       const mf = path.join(s.proj, '.agents/mcp_config.json');
-      assert.deepEqual(JSON.parse(read(mf)).mcpServers.kb, { disabled: false, serverUrl: `${URL_}?project=billing`, headers: { Authorization: `Bearer ${TOKEN}` } });
+      assert.deepEqual(JSON.parse(read(mf)).mcpServers.koa, { disabled: false, serverUrl: `${URL_}?project=billing`, headers: { Authorization: `Bearer ${TOKEN}` } });
       assert.equal(fs.statSync(mf).mode & 0o777, 0o600);
-      assert.ok(fs.existsSync(path.join(s.proj, '.agents/skills/kb-research/SKILL.md')));
+      assert.ok(fs.existsSync(path.join(s.proj, '.agents/skills/koa-research/SKILL.md')));
       assert.match(read(path.join(s.proj, 'AGENTS.md')), /Phạm vi: Dự án Billing/);
       assert.ok(!s.logLines().some((l) => l.startsWith('agy mcp add')), 'the global `agy mcp add` is not used');
       assert.deepEqual(fs.readdirSync(s.home), ['.gemini']);
       assert.deepEqual(allFiles(path.join(s.home, '.gemini')).map((f) => path.relative(s.home, f)), ['.gemini/antigravity-cli/settings.json']);
-      assert.deepEqual(JSON.parse(read(path.join(s.home, '.gemini/antigravity-cli/settings.json'))).permissions.allow, ['mcp(kb/*)']);
+      assert.deepEqual(JSON.parse(read(path.join(s.home, '.gemini/antigravity-cli/settings.json'))).permissions.allow, ['mcp(koa/*)']);
       assert.ok(excludeOf(s.proj).includes('.agents/mcp_config.json'), 'the token file stays out of git');
       assert.ok(!git(s.proj, 'status', '--porcelain').includes('mcp_config'));
       // a second run creates mcp_config.json.bak (with the token): it must be excluded as well
@@ -590,7 +590,7 @@ describe('install: project scope', () => {
       const snapshot = Object.fromEntries(allFiles(s.proj).map((f) => [f, read(f)]));
       assert.equal(s.install(args, { fakes: ['codex', 'agy'] }).status, 0);
       for (const [f, content] of Object.entries(snapshot)) assert.equal(read(f), content, `${f} unchanged on re-run`);
-      assert.equal(countOf(read(path.join(s.proj, 'AGENTS.md')), 'kb-worker-kit:begin'), 1);
+      assert.equal(countOf(read(path.join(s.proj, 'AGENTS.md')), 'koa-worker-kit:begin'), 1);
     } finally {
       s.cleanup();
     }
@@ -604,8 +604,8 @@ describe('install: project scope', () => {
       for (const a of ['claude', 'codex', 'agy']) assert.equal(s.install(['--agent', a, ...common], { fakes: ['claude', 'codex', 'agy'] }).status, 0);
       assert.equal(s.install(['--agent', 'claude', ...common], { fakes: ['claude'] }).status, 0, 're-run');
       const ex = excludeOf(s.proj);
-      assert.equal(countOf(ex, 'kb-worker-kit:begin'), 1);
-      for (const f of ['CLAUDE.local.md', '.claude/settings.local.json', '.codex/config.toml', '.agents/mcp_config.json', '.agents/mcp_config.json.bak', '.agents/skills/kb-research/']) assert.ok(ex.includes(f), `${f} must stay excluded`);
+      assert.equal(countOf(ex, 'koa-worker-kit:begin'), 1);
+      for (const f of ['CLAUDE.local.md', '.claude/settings.local.json', '.codex/config.toml', '.agents/mcp_config.json', '.agents/mcp_config.json.bak', '.agents/skills/koa-research/']) assert.ok(ex.includes(f), `${f} must stay excluded`);
       assert.equal(git(s.proj, 'status', '--porcelain').trim(), '?? AGENTS.md', 'only the shared AGENTS.md is visible to git');
     } finally {
       s.cleanup();
@@ -656,7 +656,7 @@ describe('backups', () => {
       const args = ['--agent', 'claude', '--dir', s.proj, '--url', URL_, '--token', TOKEN];
       for (let i = 0; i < 3; i++) assert.equal(s.install(args, { fakes: ['claude'], lean: true }).status, 0);
       assert.equal(read(`${f}.bak`), original, 'the original survives repeated runs');
-      assert.ok(JSON.parse(read(f)).permissions.allow.includes('mcp__kb__ask'));
+      assert.ok(JSON.parse(read(f)).permissions.allow.includes('mcp__koa__ask'));
     } finally {
       s.cleanup();
     }
@@ -672,18 +672,18 @@ describe('install: lean default (MCP + permissions only)', () => {
       gitInit(s.proj);
       const r = s.install(['--agent', 'claude,codex,agy', '--dir', s.proj, '--project', 'billing', '--url', URL_, '--token', TOKEN], { fakes: ['claude', 'codex', 'agy'], lean: true });
       assert.equal(r.status, 0, r.out);
-      assert.deepEqual(rel(s.proj, allFiles(s.proj)), ['.agents/mcp_config.json', '.agents/rules/kb.md', '.claude/settings.local.json', '.codex/config.toml']);
-      assert.match(read(path.join(s.proj, '.agents/rules/kb.md')), /^---\ntrigger: always_on\n---\n/);
+      assert.deepEqual(rel(s.proj, allFiles(s.proj)), ['.agents/mcp_config.json', '.agents/rules/koa.md', '.claude/settings.local.json', '.codex/config.toml']);
+      assert.match(read(path.join(s.proj, '.agents/rules/koa.md')), /^---\ntrigger: always_on\n---\n/);
       assert.ok(!fs.existsSync(path.join(s.proj, 'AGENTS.md')), 'the team’s AGENTS.md is not touched');
       assert.equal(git(s.proj, 'status', '--porcelain').trim(), '', 'git sees nothing at all');
       const ex = excludeOf(s.proj);
-      for (const f of ['.claude/settings.local.json', '.codex/config.toml', '.agents/mcp_config.json', '.agents/rules/kb.md']) assert.ok(ex.includes(f), f);
-      assert.ok(!ex.includes('kb-research') && !ex.includes('CLAUDE.local.md'), 'no entries for files that are not written');
+      for (const f of ['.claude/settings.local.json', '.codex/config.toml', '.agents/mcp_config.json', '.agents/rules/koa.md']) assert.ok(ex.includes(f), f);
+      assert.ok(!ex.includes('koa-research') && !ex.includes('CLAUDE.local.md'), 'no entries for files that are not written');
       // the connection itself is complete
       const lines = s.logLines();
       assert.ok(lines.some((l) => l.startsWith('claude mcp add') && l.includes('?project=billing')));
-      assert.ok(JSON.parse(read(path.join(s.proj, '.claude/settings.local.json'))).permissions.allow.includes('mcp__kb__ask'));
-      assert.match(read(path.join(s.proj, '.codex/config.toml')), /\[mcp_servers\.kb\]/);
+      assert.ok(JSON.parse(read(path.join(s.proj, '.claude/settings.local.json'))).permissions.allow.includes('mcp__koa__ask'));
+      assert.match(read(path.join(s.proj, '.codex/config.toml')), /\[mcp_servers\.koa\]/);
       assert.match(read(path.join(s.proj, '.agents/mcp_config.json')), /serverUrl/);
       assert.deepEqual(rel(s.home, allFiles(s.home)), ['.gemini/antigravity-cli/settings.json'], 'only the agy permission rule is global');
     } finally {
@@ -697,7 +697,7 @@ describe('install: lean default (MCP + permissions only)', () => {
       const r = s.install([...U, '--agent', 'claude,codex,agy', '--url', URL_, '--token', TOKEN], { fakes: ['claude', 'codex', 'agy'], lean: true });
       assert.equal(r.status, 0, r.out);
       const files = rel(s.home, allFiles(s.home));
-      assert.deepEqual(files, ['.claude/settings.json', '.gemini/antigravity-cli/settings.json', '.gemini/config/rules/kb.md']);
+      assert.deepEqual(files, ['.claude/settings.json', '.gemini/antigravity-cli/settings.json', '.gemini/config/rules/koa.md']);
       assert.deepEqual(fs.readdirSync(s.codexHome), [], 'nothing in CODEX_HOME');
       assert.ok(s.logLines().some((l) => l.startsWith('codex mcp add')) && s.logLines().some((l) => l.startsWith('agy mcp add')));
     } finally {
@@ -714,23 +714,226 @@ describe('install: lean default (MCP + permissions only)', () => {
       const args = ['--agent', 'claude,codex,agy', '--dir', s.proj, '--url', URL_, '--token', TOKEN];
       const fakes = ['claude', 'codex', 'agy'];
       assert.equal(s.install(args, { fakes }).status, 0);
-      assert.match(read(path.join(s.proj, 'AGENTS.md')), /kb-worker-kit:begin/);
-      assert.match(read(path.join(s.proj, 'CLAUDE.local.md')), /# my notes[\s\S]*kb-worker-kit:begin/);
-      assert.ok(fs.existsSync(path.join(s.proj, '.claude/skills/kb-research/SKILL.md')) && fs.existsSync(path.join(s.proj, '.agents/skills/kb-research/SKILL.md')));
+      assert.match(read(path.join(s.proj, 'AGENTS.md')), /koa-worker-kit:begin/);
+      assert.match(read(path.join(s.proj, 'CLAUDE.local.md')), /# my notes[\s\S]*koa-worker-kit:begin/);
+      assert.ok(fs.existsSync(path.join(s.proj, '.claude/skills/koa-research/SKILL.md')) && fs.existsSync(path.join(s.proj, '.agents/skills/koa-research/SKILL.md')));
 
       assert.equal(s.install(args, { fakes, lean: true }).status, 0);
       assert.equal(read(path.join(s.proj, 'AGENTS.md')), '# Team rules\n\n- be nice\n', 'only the block was removed');
       assert.equal(read(path.join(s.proj, 'CLAUDE.local.md')), '# my notes\n');
       assert.ok(!fs.existsSync(path.join(s.proj, '.claude/skills')) && !fs.existsSync(path.join(s.proj, '.agents/skills')), 'skills removed');
       assert.ok(fs.existsSync(path.join(s.proj, '.agents/mcp_config.json')) && fs.existsSync(path.join(s.proj, '.codex/config.toml')), 'the connection stays');
-      assert.ok(fs.existsSync(path.join(s.proj, '.agents/rules/kb.md')), 'agy keeps its personal rule file in lean mode');
+      assert.ok(fs.existsSync(path.join(s.proj, '.agents/rules/koa.md')), 'agy keeps its personal rule file in lean mode');
 
       const snapshot = Object.fromEntries(allFiles(s.proj).filter((f) => !f.includes('/.git/')).map((f) => [f, read(f)]));
       assert.equal(s.install(args, { fakes, lean: true }).status, 0);
       for (const [f, c] of Object.entries(snapshot)) assert.equal(read(f), c, `${f} unchanged by a second lean run`);
 
       assert.equal(s.install(args, { fakes }).status, 0, 'and back again');
-      assert.match(read(path.join(s.proj, 'AGENTS.md')), /Team rules[\s\S]*kb-worker-kit:begin/);
+      assert.match(read(path.join(s.proj, 'AGENTS.md')), /Team rules[\s\S]*koa-worker-kit:begin/);
+    } finally {
+      s.cleanup();
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------
+// Legacy `kb` -> `koa` migration: a folder installed with the old kit is cleaned up on install/sync,
+// without touching the user's own rules, settings or TOML.
+
+describe('legacy kb -> koa migration', () => {
+  it('upsertBlock strips a legacy kb block and leaves a single koa block', () => {
+    const out = upsertBlock('# mine\n\n<!-- kb-worker-kit:begin -->\nold legacy rules\n<!-- kb-worker-kit:end -->\n', rulesBlock({ centralize: false }));
+    assert.ok(out.startsWith('# mine'));
+    assert.doesNotMatch(out, /kb-worker-kit/);
+    assert.equal(countOf(out, 'koa-worker-kit:begin'), 1);
+  });
+
+  it('claude (project): legacy skill, MD block, permissions and git exclude are cleaned on install', () => {
+    const s = sandbox();
+    try {
+      gitInit(s.proj);
+      fs.mkdirSync(path.join(s.proj, '.claude/skills/kb-research'), { recursive: true });
+      fs.writeFileSync(path.join(s.proj, '.claude/skills/kb-research/SKILL.md'), 'legacy skill');
+      fs.writeFileSync(path.join(s.proj, 'CLAUDE.local.md'), '# my notes\n\n<!-- kb-worker-kit:begin -->\n## Kho tri thức (MCP "kb")\nlegacy rules\n<!-- kb-worker-kit:end -->\n');
+      fs.mkdirSync(path.join(s.proj, '.claude'), { recursive: true });
+      fs.writeFileSync(path.join(s.proj, '.claude/settings.local.json'), JSON.stringify({ model: 'haiku', permissions: { allow: ['Bash(ls)', 'mcp__kb__ask', 'mcp__kb__expand'] } }));
+      fs.writeFileSync(path.join(s.proj, '.git/info/exclude'), '# mine\n\n# kb-worker-kit:begin\n.claude/settings.local.json\n.claude/skills/kb-research/\nCLAUDE.local.md\n# kb-worker-kit:end\n');
+
+      const r = s.install(['--agent', 'claude', '--dir', s.proj, '--project', 'billing', '--topic', TOPIC, '--url', URL_, '--token', TOKEN], { fakes: ['claude'] });
+      assert.equal(r.status, 0, r.out);
+      assert.ok(!fs.existsSync(path.join(s.proj, '.claude/skills/kb-research')), 'legacy skill removed');
+      assert.ok(fs.existsSync(path.join(s.proj, '.claude/skills/koa-research/SKILL.md')), 'koa skill written');
+
+      const rules = read(path.join(s.proj, 'CLAUDE.local.md'));
+      assert.match(rules, /# my notes/, "the user's own notes survive");
+      assert.doesNotMatch(rules, /kb-worker-kit/);
+      assert.equal(countOf(rules, 'koa-worker-kit:begin'), 1);
+
+      const set = JSON.parse(read(path.join(s.proj, '.claude/settings.local.json')));
+      assert.equal(set.model, 'haiku', "the user's own settings survive");
+      assert.ok(set.permissions.allow.includes('Bash(ls)'));
+      assert.ok(set.permissions.allow.includes('mcp__koa__ask'));
+      assert.ok(!set.permissions.allow.some((x: string) => x.startsWith('mcp__kb__')), 'legacy permissions filtered out');
+
+      const ex = excludeOf(s.proj);
+      assert.match(ex, /# mine/, "the user's own exclude lines survive");
+      assert.doesNotMatch(ex, /kb-worker-kit/);
+      assert.doesNotMatch(ex, /kb-research/);
+      assert.equal(countOf(ex, 'koa-worker-kit:begin'), 1);
+      assert.ok(ex.includes('.claude/skills/koa-research/'));
+      assert.ok(ex.includes('.claude/settings.local.json'), 'still-valid legacy entries are migrated, not dropped');
+
+      assert.ok(s.logLines().some((l) => l === 'claude mcp remove --scope local kb'), 'legacy MCP registration removed');
+      assert.ok(s.logLines().some((l) => l === 'claude mcp remove --scope local koa'));
+    } finally {
+      s.cleanup();
+    }
+  });
+
+  it('codex (project): legacy TOML block, AGENTS block, skill and git exclude are cleaned on install', () => {
+    const s = sandbox();
+    try {
+      gitInit(s.proj);
+      fs.mkdirSync(path.join(s.proj, '.codex'), { recursive: true });
+      fs.writeFileSync(
+        path.join(s.proj, '.codex/config.toml'),
+        'model = "gpt-x"\n\n# kb-worker-kit:begin\n[mcp_servers.kb]\nurl = "http://old.example/mcp"\nbearer_token_env_var = "KB_TOKEN"\n# kb-worker-kit:end\n\n[tools]\nfoo = 1\n',
+      );
+      fs.writeFileSync(path.join(s.proj, 'AGENTS.md'), '# Team rules\n\n<!-- kb-worker-kit:begin -->\nlegacy rules\n<!-- kb-worker-kit:end -->\n');
+      fs.mkdirSync(path.join(s.proj, '.agents/skills/kb-research'), { recursive: true });
+      fs.writeFileSync(path.join(s.proj, '.agents/skills/kb-research/SKILL.md'), 'legacy skill');
+      fs.writeFileSync(path.join(s.proj, '.git/info/exclude'), '# mine\n\n# kb-worker-kit:begin\n.codex/config.toml\n.agents/skills/kb-research/\n# kb-worker-kit:end\n');
+
+      const r = s.install(['--agent', 'codex', '--dir', s.proj, '--project', 'billing', '--topic', TOPIC, '--url', URL_, '--token', TOKEN], { fakes: ['codex'] });
+      assert.equal(r.status, 0, r.out);
+
+      const cfgText = read(path.join(s.proj, '.codex/config.toml'));
+      assert.doesNotMatch(cfgText, /kb-worker-kit/);
+      assert.doesNotMatch(cfgText, /mcp_servers\.kb/);
+      const parsed = toml(path.join(s.proj, '.codex/config.toml'));
+      if (parsed) {
+        assert.equal(parsed.model, 'gpt-x', "the user's own TOML survives");
+        assert.equal(parsed.tools.foo, 1);
+        assert.deepEqual(parsed.mcp_servers.koa, { url: `${URL_}?project=billing`, bearer_token_env_var: 'KOA_TOKEN' });
+        assert.equal(parsed.mcp_servers.kb, undefined);
+      }
+
+      const agents = read(path.join(s.proj, 'AGENTS.md'));
+      assert.match(agents, /# Team rules/);
+      assert.doesNotMatch(agents, /kb-worker-kit/);
+      assert.equal(countOf(agents, 'koa-worker-kit:begin'), 1);
+
+      assert.ok(!fs.existsSync(path.join(s.proj, '.agents/skills/kb-research')), 'legacy skill removed');
+      assert.ok(fs.existsSync(path.join(s.proj, '.agents/skills/koa-research/SKILL.md')));
+
+      const ex = excludeOf(s.proj);
+      assert.match(ex, /# mine/);
+      assert.doesNotMatch(ex, /kb-worker-kit/);
+      assert.doesNotMatch(ex, /kb-research/);
+      assert.ok(ex.includes('.codex/config.toml'));
+      assert.ok(ex.includes('.agents/skills/koa-research/'));
+    } finally {
+      s.cleanup();
+    }
+  });
+
+  it('codex (user, --block-web): legacy web_search line is replaced and the legacy MCP registration is removed', () => {
+    const s = sandbox();
+    try {
+      fs.writeFileSync(path.join(s.codexHome, 'config.toml'), 'web_search = "disabled" # kb-worker-kit\n\n[tools]\nfoo = 1\n');
+      fs.writeFileSync(path.join(s.codexHome, 'AGENTS.md'), '# mine\n\n<!-- kb-worker-kit:begin -->\nlegacy rules\n<!-- kb-worker-kit:end -->\n');
+      fs.mkdirSync(path.join(s.home, '.agents/skills/kb-research'), { recursive: true });
+      fs.writeFileSync(path.join(s.home, '.agents/skills/kb-research/SKILL.md'), 'legacy skill');
+
+      const r = s.install([...U, '--agent', 'codex', '--url', URL_, '--token', TOKEN, '--block-web'], { fakes: ['codex'] });
+      assert.equal(r.status, 0, r.out);
+
+      const cfgText = read(path.join(s.codexHome, 'config.toml'));
+      assert.doesNotMatch(cfgText, /kb-worker-kit/);
+      assert.equal(countOf(cfgText, 'web_search'), 1);
+      assert.match(cfgText, /web_search = "disabled" # koa-worker-kit/);
+      const parsed = toml(path.join(s.codexHome, 'config.toml'));
+      if (parsed) {
+        assert.equal(parsed.web_search, 'disabled');
+        assert.equal(parsed.tools.foo, 1, "the user's own TOML survives");
+      }
+
+      const agents = read(path.join(s.codexHome, 'AGENTS.md'));
+      assert.match(agents, /# mine/);
+      assert.doesNotMatch(agents, /kb-worker-kit/);
+      assert.equal(countOf(agents, 'koa-worker-kit:begin'), 1);
+      assert.ok(!fs.existsSync(path.join(s.home, '.agents/skills/kb-research')), 'legacy skill removed');
+      assert.ok(fs.existsSync(path.join(s.home, '.agents/skills/koa-research/SKILL.md')));
+
+      assert.ok(s.logLines().some((l) => l === 'codex mcp remove kb'), 'legacy registration removed via the CLI');
+      assert.ok(s.logLines().some((l) => l === 'codex mcp remove koa'));
+      assert.ok(s.logLines().some((l) => l === `codex mcp add koa --url ${URL_} --bearer-token-env-var KOA_TOKEN`));
+    } finally {
+      s.cleanup();
+    }
+  });
+
+  it('agy (project): legacy mcpServers.kb, mcp(kb/*), rules/kb.md and skill are cleaned, other servers/settings preserved', () => {
+    const s = sandbox();
+    try {
+      gitInit(s.proj);
+      fs.mkdirSync(path.join(s.proj, '.agents/rules'), { recursive: true });
+      fs.mkdirSync(path.join(s.proj, '.agents/skills/kb-research'), { recursive: true });
+      fs.writeFileSync(path.join(s.proj, '.agents/skills/kb-research/SKILL.md'), 'legacy skill');
+      fs.writeFileSync(path.join(s.proj, '.agents/rules/kb.md'), 'legacy rule file');
+      fs.writeFileSync(
+        path.join(s.proj, '.agents/mcp_config.json'),
+        JSON.stringify({ otherKey: 1, mcpServers: { kb: { disabled: false, serverUrl: 'http://old.example/mcp', headers: { Authorization: 'Bearer old' } }, other: { command: 'x' } } }),
+      );
+      fs.writeFileSync(path.join(s.proj, 'AGENTS.md'), '# Team rules\n\n<!-- kb-worker-kit:begin -->\nlegacy rules\n<!-- kb-worker-kit:end -->\n');
+      const sf = path.join(s.home, '.gemini/antigravity-cli/settings.json');
+      fs.mkdirSync(path.dirname(sf), { recursive: true });
+      fs.writeFileSync(sf, JSON.stringify({ colorScheme: 'light', permissions: { allow: ['command(git)', 'mcp(kb/*)'] } }));
+
+      const r = s.install(['--agent', 'agy', '--dir', s.proj, '--project', 'billing', '--topic', TOPIC, '--url', URL_, '--token', TOKEN], { fakes: ['agy'] });
+      assert.equal(r.status, 0, r.out);
+
+      const mf = JSON.parse(read(path.join(s.proj, '.agents/mcp_config.json')));
+      assert.equal(mf.otherKey, 1, "the user's own settings survive");
+      assert.deepEqual(mf.mcpServers.other, { command: 'x' }, 'other MCP servers preserved');
+      assert.equal(mf.mcpServers.kb, undefined, 'legacy server removed');
+      assert.deepEqual(mf.mcpServers.koa, { disabled: false, serverUrl: `${URL_}?project=billing`, headers: { Authorization: `Bearer ${TOKEN}` } });
+
+      const set = JSON.parse(read(sf));
+      assert.equal(set.colorScheme, 'light');
+      assert.deepEqual(set.permissions.allow, ['command(git)', 'mcp(koa/*)'], 'legacy mcp(kb/*) replaced by mcp(koa/*)');
+
+      assert.ok(!fs.existsSync(path.join(s.proj, '.agents/rules/kb.md')), 'legacy rule file removed');
+      assert.ok(!fs.existsSync(path.join(s.proj, '.agents/skills/kb-research')), 'legacy skill removed');
+      assert.ok(fs.existsSync(path.join(s.proj, '.agents/skills/koa-research/SKILL.md')));
+      const agents = read(path.join(s.proj, 'AGENTS.md'));
+      assert.match(agents, /# Team rules/);
+      assert.doesNotMatch(agents, /kb-worker-kit/);
+      assert.equal(countOf(agents, 'koa-worker-kit:begin'), 1);
+    } finally {
+      s.cleanup();
+    }
+  });
+
+  it('agy (user): `agy mcp remove kb` is invoked and the legacy skill/permission are cleaned', () => {
+    const s = sandbox();
+    try {
+      const sf = path.join(s.home, '.gemini/antigravity-cli/settings.json');
+      fs.mkdirSync(path.dirname(sf), { recursive: true });
+      fs.writeFileSync(sf, JSON.stringify({ permissions: { allow: ['mcp(kb/*)'] } }));
+      fs.mkdirSync(path.join(s.home, '.gemini/config/skills/kb-research'), { recursive: true });
+      fs.writeFileSync(path.join(s.home, '.gemini/config/skills/kb-research/SKILL.md'), 'legacy skill');
+      fs.mkdirSync(path.join(s.home, '.gemini/config/rules'), { recursive: true });
+      fs.writeFileSync(path.join(s.home, '.gemini/config/rules/kb.md'), 'legacy rule file');
+
+      const r = s.install([...U, '--agent', 'agy', '--url', URL_, '--token', TOKEN], { fakes: ['agy'] });
+      assert.equal(r.status, 0, r.out);
+      assert.ok(s.logLines().some((l) => l === 'agy mcp remove kb'), 'legacy registration removed via the CLI');
+      assert.deepEqual(JSON.parse(read(sf)).permissions.allow, ['mcp(koa/*)']);
+      assert.ok(!fs.existsSync(path.join(s.home, '.gemini/config/skills/kb-research')), 'legacy skill removed');
+      assert.ok(fs.existsSync(path.join(s.home, '.gemini/config/skills/koa-research/SKILL.md')));
+      assert.ok(!fs.existsSync(path.join(s.home, '.gemini/config/rules/kb.md')), 'legacy rule file removed');
     } finally {
       s.cleanup();
     }

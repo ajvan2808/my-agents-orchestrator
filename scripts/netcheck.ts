@@ -1,6 +1,6 @@
 // Network self-test for the ORCHESTRATOR machine (the one behind the company proxy).
 //   npm run netcheck
-//   npm run netcheck -- --relay https://kb.example.com --token <worker-token> --hold 30
+//   npm run netcheck -- --relay https://koa.example.com --token <worker-token> --hold 30
 //
 // 1. proxy environment as the gateway will see it
 // 2. egress: can this machine reach what it needs (Anthropic API, git hosts, model hub, your sources)?
@@ -15,7 +15,7 @@ const opt = (n: string) => {
 };
 const extra = argv.flatMap((a, i) => (a === '--url' ? [argv[i + 1]] : []));
 const relay = opt('relay');
-const token = opt('token') ?? process.env.KB_TOKEN;
+const token = opt('token') ?? process.env.KOA_TOKEN ?? process.env.KB_TOKEN;
 const hold = Number(opt('hold') ?? 0);
 
 const ok = (b: boolean) => (b ? '\x1b[32m✓\x1b[0m' : '\x1b[31m✗\x1b[0m');
@@ -49,10 +49,10 @@ for (const k of ['HTTPS_PROXY', 'HTTP_PROXY', 'NO_PROXY', 'NODE_EXTRA_CA_CERTS']
 }
 
 console.log('\n— claude CLI');
-const v = spawnSync(process.env.KB_CLAUDE_BIN ?? 'claude', ['--version'], { encoding: 'utf8' });
+const v = spawnSync(process.env.KOA_CLAUDE_BIN ?? process.env.KOA_CLAUDE_BIN ?? process.env.KB_CLAUDE_BIN ?? 'claude', ['--version'], { encoding: 'utf8' });
 const hasCli = v.status === 0;
 if (!hasCli) failed++;
-console.log(`${ok(hasCli)} claude --version ${hasCli ? v.stdout.trim() : '(not found: install Claude Code and run `claude login`, or set KB_CLAUDE_BIN)'}`);
+console.log(`${ok(hasCli)} claude --version ${hasCli ? v.stdout.trim() : '(not found: install Claude Code and run `claude login`, or set KOA_CLAUDE_BIN)'}`);
 
 console.log('\n— egress (any HTTP status = reachable)');
 await probe('Anthropic API', 'https://api.anthropic.com', (s) => s < 500);

@@ -16,7 +16,7 @@ jobs:
         with: { node-version: 22, registry-url: 'https://registry.npmjs.org' }
       - run: test "worker-kit-v$(node -p "require('./package.json').version")" = "${GITHUB_REF_NAME}"
       - run: npm pack
-      - run: cp agent-kb-worker-*.tgz agent-kb-worker.tgz
+      - run: cp koa-worker-*.tgz koa-worker.tgz
       - run: gh release create "$GITHUB_REF_NAME" ./*.tgz --title "$GITHUB_REF_NAME" --generate-notes
         working-directory: worker-kit
         env: { GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}' }

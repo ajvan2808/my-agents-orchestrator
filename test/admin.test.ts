@@ -41,7 +41,7 @@ describe('admin API & dashboard', () => {
     const r = await fetch(`${srv.base}/dashboard`);
     assert.equal(r.status, 200);
     assert.match(r.headers.get('content-type') ?? '', /text\/html/);
-    assert.match(await r.text(), /KB Dashboard/);
+    assert.match(await r.text(), /KOA Dashboard/);
   });
 
   it('stats reflect traffic and carry the saved-token estimate with its caveat', async () => {
@@ -72,7 +72,7 @@ describe('admin API & dashboard', () => {
     const created = await api('POST', 'workers', { name: 'dana', projects: ['alpha'] });
     assert.equal(created.status, 201);
     const token = created.body.token as string;
-    assert.match(token, /^kbw_/);
+    assert.match(token, /^koa_/);
     assert.equal((await api('POST', 'workers', { name: 'dana' })).status, 409);
     assert.equal((await api('POST', 'workers', { name: 'alice' })).status, 409, 'cannot shadow an env worker');
 
@@ -88,6 +88,18 @@ describe('admin API & dashboard', () => {
     const after = await fetch(`${srv.base}/mcp`, { method: 'POST', headers: { Authorization: `Bearer ${token}` } });
     assert.equal(after.status, 401, 'revoked token no longer works');
     assert.equal((await api('DELETE', 'workers/alice')).status, 404, 'env workers are not revocable here');
+  });
+
+  it('workers: an env-configured legacy kbw_ token still authenticates', async () => {
+    const legacy = await testApp({ tokens: 'legacy:kbw_legacy_token_0123456789:alpha' });
+    const s = await listen(legacy.app);
+    try {
+      assert.equal((await fetch(`${s.base}/profile`, { headers: { Authorization: 'Bearer kbw_legacy_token_0123456789' } })).status, 200);
+      assert.equal((await fetch(`${s.base}/profile`, { headers: { Authorization: 'Bearer kbw_wrong_token' } })).status, 401);
+    } finally {
+      await s.close();
+      legacy.cleanup();
+    }
   });
 
   it('sources: CRUD and synchronous sync', async () => {
@@ -163,7 +175,7 @@ describe('admin access is limited to this machine by default', () => {
     }
   });
 
-  it('KB_ADMIN_FROM=any restores access through a proxy (for a trusted LAN)', async () => {
+  it('KOA_ADMIN_FROM=any restores access through a proxy (for a trusted LAN)', async () => {
     const env = await testApp({ admin: ADMIN });
     (env.app.kb.cfg as { adminFrom: string }).adminFrom = 'any';
     const srv = await listen(env.app);

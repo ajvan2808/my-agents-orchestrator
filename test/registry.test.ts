@@ -7,7 +7,7 @@ import { after, before, describe, it } from 'node:test';
 import { MockRunner, listen, synthReply, testApp, type TestEnv } from './helpers';
 
 const URL_ = 'http://127.0.0.1:8787/mcp';
-const TOKEN = 'kbw_registry_token_0123456789';
+const TOKEN = 'koa_registry_token_0123456789';
 
 interface Box {
   root: string;
@@ -44,7 +44,7 @@ function box(): Box {
       if (args[0] === 'add' && !o.lean && !args.includes('--no-rules')) args = [...args, '--with-rules'];
       const PATH = [...(o.fakes ?? []).map((n) => fakeDirs[n]), '/usr/bin', '/bin'].join(':');
       return new Promise((resolve) => {
-        const c = spawn(process.execPath, ['worker-kit/kb.mjs', ...args], { env: { PATH, HOME: home, KB_WORKER_HOME: kbHome, FAKE_LOG: log, ...o.env } });
+        const c = spawn(process.execPath, ['worker-kit/koa.mjs', ...args], { env: { PATH, HOME: home, KOA_WORKER_HOME: kbHome, FAKE_LOG: log, ...o.env } });
         let out = '';
         c.stdout.on('data', (d) => (out += d));
         c.stderr.on('data', (d) => (out += d));
@@ -61,7 +61,7 @@ const gitInit = (dir: string) => spawnSync('git', ['init', '-q'], { cwd: dir });
 const cfgOf = (b: Box) => JSON.parse(read(path.join(b.kbHome, 'config.json')));
 const real = (p: string) => fs.realpathSync(p);
 
-describe('kb init / add / list', () => {
+describe('koa init / add / list', () => {
   it('init stores url (+ token, chmod 600), validates input, and can skip saving the token', async () => {
     const b = box();
     try {
@@ -104,7 +104,7 @@ describe('kb init / add / list', () => {
       assert.equal(r.status, 0, r.out);
       assert.equal(cfgOf(b).folders.length, 1);
       assert.equal(cfgOf(b).folders[0].dir, real(b.proj), 'stored by real path');
-      assert.ok(fs.existsSync(path.join(b.proj, '.claude/skills/kb-research/SKILL.md')));
+      assert.ok(fs.existsSync(path.join(b.proj, '.claude/skills/koa-research/SKILL.md')));
       assert.deepEqual(fs.readdirSync(b.other), [], 'an unregistered folder is untouched');
       assert.deepEqual(fs.readdirSync(b.home), [], 'nothing global');
 
@@ -162,8 +162,8 @@ describe('kb init / add / list', () => {
       assert.equal(r.status, 1);
       assert.match(r.out, /cần token/);
       assert.deepEqual(cfgOf(b).folders[0].agents, ['codex'], 'codex in env-var mode needs no token on disk');
-      const viaEnv = await b.kb(['add', b.proj, '--agent', 'claude'], { fakes: ['claude'], env: { KB_TOKEN: TOKEN } });
-      assert.equal(viaEnv.status, 0, 'KB_TOKEN works when no token is saved');
+      const viaEnv = await b.kb(['add', b.proj, '--agent', 'claude'], { fakes: ['claude'], env: { KOA_TOKEN: TOKEN } });
+      assert.equal(viaEnv.status, 0, 'KOA_TOKEN works when no token is saved');
     } finally {
       b.cleanup();
     }
@@ -184,7 +184,7 @@ describe('kb init / add / list', () => {
   });
 });
 
-describe('kb remove', () => {
+describe('koa remove', () => {
   it('removing one agent keeps the other agent’s shared files and recomputes the git excludes', async () => {
     const b = box();
     try {
@@ -197,8 +197,8 @@ describe('kb remove', () => {
       const r = await b.kb(['remove', b.proj, '--agent', 'codex'], { fakes: ['codex', 'agy'] });
       assert.equal(r.status, 0, r.out);
       assert.ok(!fs.existsSync(path.join(b.proj, '.codex')), 'codex config and its empty directory are gone');
-      assert.ok(fs.existsSync(path.join(b.proj, '.agents/skills/kb-research/SKILL.md')), 'shared skill stays for agy');
-      assert.match(read(path.join(b.proj, 'AGENTS.md')), /kb-worker-kit:begin/, 'shared AGENTS.md block stays for agy');
+      assert.ok(fs.existsSync(path.join(b.proj, '.agents/skills/koa-research/SKILL.md')), 'shared skill stays for agy');
+      assert.match(read(path.join(b.proj, 'AGENTS.md')), /koa-worker-kit:begin/, 'shared AGENTS.md block stays for agy');
       assert.ok(fs.existsSync(path.join(b.proj, '.agents/mcp_config.json')));
       assert.ok(!ex().includes('.codex/config.toml'), 'codex exclude entries removed');
       assert.ok(ex().includes('.agents/mcp_config.json'), 'agy exclude entries kept');
@@ -206,7 +206,7 @@ describe('kb remove', () => {
 
       assert.equal((await b.kb(['remove', b.proj], { fakes: ['agy'] })).status, 0);
       assert.deepEqual(fs.readdirSync(b.proj).filter((f) => f !== '.git'), [], 'a folder with nothing of the user’s own is left empty');
-      assert.ok(!ex().includes('kb-worker-kit'), 'exclude block removed entirely');
+      assert.ok(!ex().includes('koa-worker-kit'), 'exclude block removed entirely');
       assert.deepEqual(cfgOf(b).folders, []);
     } finally {
       b.cleanup();
@@ -224,7 +224,7 @@ describe('kb remove', () => {
       fs.writeFileSync(path.join(b.proj, '.agents/mcp_config.json'), JSON.stringify({ mcpServers: { other: { command: 'x' } } }));
       await b.kb(['init', '--url', URL_, '--token', TOKEN]);
       assert.equal((await b.kb(['add', b.proj, '--project', 'billing', '--agent', 'claude,agy'], { fakes: ['claude', 'agy'] })).status, 0);
-      assert.match(read(path.join(b.proj, 'AGENTS.md')), /Team rules[\s\S]*kb-worker-kit:begin/);
+      assert.match(read(path.join(b.proj, 'AGENTS.md')), /Team rules[\s\S]*koa-worker-kit:begin/);
 
       assert.equal((await b.kb(['remove', b.proj], { fakes: ['claude', 'agy'] })).status, 0);
       assert.equal(read(path.join(b.proj, 'AGENTS.md')), '# Team rules\n\n- be nice\n', 'only the kit’s block was removed');
@@ -234,7 +234,7 @@ describe('kb remove', () => {
       assert.ok(!fs.existsSync(path.join(b.proj, 'CLAUDE.local.md')));
       assert.ok(!fs.existsSync(path.join(b.proj, '.claude/skills')));
       assert.ok(!fs.existsSync(path.join(b.proj, '.agents/skills')));
-      assert.ok(b.logLines().some((l) => l === 'claude mcp remove --scope local kb'));
+      assert.ok(b.logLines().some((l) => l === 'claude mcp remove --scope local koa'));
       assert.equal(git(b.proj, 'status', '--porcelain').replace(/.*\.claude\/\n?|.*\.agents\/\n?|.*AGENTS\.md\n?/g, '').trim(), '');
     } finally {
       b.cleanup();
@@ -271,14 +271,14 @@ describe('install.mjs --uninstall (low level)', () => {
       assert.equal(run(['--uninstall']).status, 0);
       assert.equal(read(path.join(claudeDir, 'CLAUDE.md')), '# mine\n');
       assert.deepEqual(JSON.parse(read(path.join(claudeDir, 'settings.json'))), { theme: 'dark', permissions: { allow: ['Bash(ls)'] } });
-      assert.ok(!fs.existsSync(path.join(claudeDir, 'skills/kb-research')));
+      assert.ok(!fs.existsSync(path.join(claudeDir, 'skills/koa-research')));
     } finally {
       b.cleanup();
     }
   });
 });
 
-describe('kb doctor / sync against a live gateway', () => {
+describe('koa doctor / sync against a live gateway', () => {
   let env: TestEnv;
   let srv: Awaited<ReturnType<typeof listen>>;
   before(async () => {
@@ -300,14 +300,14 @@ describe('kb doctor / sync against a live gateway', () => {
       assert.equal(ok.status, 0, ok.out);
       assert.match(ok.out, /✓ gateway/);
       assert.match(ok.out, /✓ token \+ project "billing": hợp lệ/);
-      assert.match(ok.out, /✓ agy: MCP "kb" trong \.agents\/mcp_config\.json/);
+      assert.match(ok.out, /✓ agy: MCP "koa" trong \.agents\/mcp_config\.json/);
       assert.match(ok.out, /Tất cả ổn/);
 
       // damage the folder: the MCP entry disappears
       fs.rmSync(path.join(b.proj, '.agents/mcp_config.json'));
       const broken = await b.kb(['doctor'], { fakes: ['agy'] });
       assert.equal(broken.status, 1);
-      assert.match(broken.out, /✗ agy: MCP "kb"/);
+      assert.match(broken.out, /✗ agy: MCP "koa"/);
       assert.equal((await b.kb(['sync'], { fakes: ['agy'] })).status, 0);
       assert.equal((await b.kb(['doctor'], { fakes: ['agy'] })).status, 0, 'sync repaired it');
 
@@ -357,7 +357,7 @@ describe('kb doctor / sync against a live gateway', () => {
   });
 });
 
-describe('kb add: lean by default, skill and rules only on request', () => {
+describe('koa add: lean by default, skill and rules only on request', () => {
   it('the default installs the connection only; list/doctor reflect it; --with-rules persists across sync; --no-rules returns to lean', async () => {
     const env = await testApp({ tokens: 'alice:tok-alice', runner: new MockRunner(() => synthReply({ sufficient: false, l0: '' })) });
     const srv = await listen(env.app);
@@ -379,9 +379,9 @@ describe('kb add: lean by default, skill and rules only on request', () => {
       { const r = await b.kb(['add', b.proj, '--agent', 'claude,codex,agy', '--with-rules'], { fakes, lean: true }); assert.equal(r.status, 0, r.out); }
       assert.equal(cfgOf(b).folders[0].withRules, true);
       assert.match((await b.kb(['list'])).out, /có skill\/quy tắc/);
-      assert.ok(fs.existsSync(path.join(b.proj, '.claude/skills/kb-research/SKILL.md')));
+      assert.ok(fs.existsSync(path.join(b.proj, '.claude/skills/koa-research/SKILL.md')));
       { const r = await b.kb(['sync'], { fakes }); assert.equal(r.status, 0, r.out); }
-      assert.ok(fs.existsSync(path.join(b.proj, '.claude/skills/kb-research/SKILL.md')), 'sync keeps the chosen mode');
+      assert.ok(fs.existsSync(path.join(b.proj, '.claude/skills/koa-research/SKILL.md')), 'sync keeps the chosen mode');
       const withRules = await b.kb(['doctor'], { fakes });
       assert.equal(withRules.status, 0, withRules.out);
       assert.match(withRules.out, /✓ claude: skill/);
@@ -395,6 +395,56 @@ describe('kb add: lean by default, skill and rules only on request', () => {
     } finally {
       await srv.close();
       env.cleanup();
+      b.cleanup();
+    }
+  });
+});
+
+describe('legacy kb registry migration', () => {
+  it('with KOA_WORKER_HOME/KB_WORKER_HOME unset, ~/.kb-worker/config.json is picked up and sync writes ~/.koa-worker/config.json (chmod 600)', async () => {
+    const b = box();
+    try {
+      const legacyDir = path.join(b.home, '.kb-worker');
+      fs.mkdirSync(legacyDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(legacyDir, 'config.json'),
+        JSON.stringify({ version: 1, url: URL_, token: TOKEN, agents: ['agy'], folders: [{ dir: real(b.proj), project: 'billing', topic: 'Billing: API', agents: ['agy'], withRules: true }] }),
+      );
+      // A runner that (unlike b.kb) does NOT set KOA_WORKER_HOME/KB_WORKER_HOME, so the registry
+      // location falls back to $HOME/.koa-worker with the legacy ~/.kb-worker as its source.
+      const fakeDir = path.join(b.root, 'fake-agy-migration');
+      fs.mkdirSync(fakeDir, { recursive: true });
+      fs.writeFileSync(path.join(fakeDir, 'agy'), '#!/bin/sh\necho "agy $*" >> "$FAKE_LOG"\ncase "$1" in --version) echo "fake 1.0"; exit 0;; esac\nexit 0\n', { mode: 0o755 });
+      const runKoa = (args: string[]) =>
+        new Promise<{ status: number | null; out: string }>((resolve) => {
+          const c = spawn(process.execPath, ['worker-kit/koa.mjs', ...args], { env: { PATH: `${fakeDir}:/usr/bin:/bin`, HOME: b.home, FAKE_LOG: b.log } });
+          let out = '';
+          c.stdout.on('data', (d) => (out += d));
+          c.stderr.on('data', (d) => (out += d));
+          c.on('close', (status) => resolve({ status, out }));
+        });
+
+      const list = await runKoa(['list']);
+      assert.equal(list.status, 0, list.out);
+      assert.ok(list.out.includes(real(b.proj)), 'list picks up the legacy registered folder');
+      assert.match(list.out, /agent: agy/);
+
+      const sync = await runKoa(['sync']);
+      assert.equal(sync.status, 0, sync.out);
+
+      const migrated = path.join(b.home, '.koa-worker', 'config.json');
+      assert.ok(fs.existsSync(migrated), 'sync writes the new registry location');
+      assert.equal(fs.statSync(migrated).mode & 0o777, 0o600);
+      const cfg = JSON.parse(read(migrated));
+      assert.equal(cfg.url, URL_);
+      assert.equal(cfg.token, TOKEN);
+      assert.equal(cfg.folders.length, 1);
+      assert.equal(cfg.folders[0].dir, real(b.proj));
+
+      const mf = JSON.parse(read(path.join(b.proj, '.agents/mcp_config.json')));
+      assert.deepEqual(mf.mcpServers.koa, { disabled: false, serverUrl: `${URL_}?project=billing`, headers: { Authorization: `Bearer ${TOKEN}` } });
+      assert.equal(mf.mcpServers.kb, undefined, 'no legacy kb server is written');
+    } finally {
       b.cleanup();
     }
   });

@@ -50,7 +50,7 @@ export function formatAsk(r: AskResult): string {
 export function buildMcp(svc: Service, worker: Worker, boundProject?: string, profile: Profile | null = null): McpServer {
   // `instructions` travels in the MCP handshake: Claude Code adds it to the system prompt, other clients show it to the model too,
   // so the scope guideline reaches every agent without any file being installed and changes take effect on the next connection.
-  const s = new McpServer({ name: 'kb', version: '0.2.0' }, profile ? { instructions: `${guidelineOf(profile)}\n\n${USAGE}` } : undefined);
+  const s = new McpServer({ name: 'koa', version: '0.2.0' }, profile ? { instructions: `${guidelineOf(profile)}\n\n${USAGE}` } : undefined);
   const text = (t: string) => ({ content: [{ type: 'text' as const, text: t }] });
   const priv = boundProject && boundProject !== 'shared' ? boundProject : undefined;
   const who: Worker = boundProject ? { name: worker.name, projects: priv ? [priv] : [] } : worker;

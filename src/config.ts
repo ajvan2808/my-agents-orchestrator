@@ -34,7 +34,7 @@ export interface Config {
   publicUrl: string;
   /**
    * 'local' (default): workers are on the same LAN, so the machine's LAN addresses are published. 'vps': the gateway runs on a cloud host,
-   * where the detected addresses are private and unreachable from outside, so only a public address (KB_PUBLIC_URL, or the cloud
+   * where the detected addresses are private and unreachable from outside, so only a public address (KOA_PUBLIC_URL, or the cloud
    * metadata service's external IP) is published.
    */
   mode: 'local' | 'vps';
@@ -50,14 +50,14 @@ export function hashToken(token: string): string {
 }
 
 /**
- * KB_TOKENS="alice:tokenA:projX+projY,bob:tokenB"
+ * KOA_TOKENS="alice:tokenA:projX+projY,bob:tokenB" (KB_TOKENS also accepted as fallback)
  * Third field (projects) is optional; default is shared-only.
  */
 export function parseTokens(spec: string | undefined): Map<string, Worker> {
   const out = new Map<string, Worker>();
   for (const part of (spec ?? '').split(',').map((s) => s.trim()).filter(Boolean)) {
     const [name, token, projects] = part.split(':');
-    if (!name || !token) throw new Error(`Bad KB_TOKENS entry (want name:token[:p1+p2]): "${part}"`);
+    if (!name || !token) throw new Error(`Bad KOA_TOKENS entry (want name:token[:p1+p2]): "${part}"`);
     out.set(hashToken(token), { name, projects: projects ? projects.split('+') : [] });
   }
   return out;
@@ -68,25 +68,25 @@ export function loadConfig(
   overrides: Partial<Config> = {},
 ): Config {
   const cfg: Config = {
-    root: path.resolve(env.KB_ROOT ?? './knowledge'),
-    dbFile: path.resolve(env.KB_DB ?? './data/index.db'),
-    inboxDir: path.resolve(env.KB_INBOX ?? './inbox'),
-    dataDir: path.resolve(env.KB_DATA ?? './data'),
-    port: Number(env.KB_PORT ?? 8787),
-    // Reachable from other machines by default: a valid worker token is the only gate. KB_HOST=127.0.0.1 keeps it to this machine.
-    host: env.KB_HOST ?? '0.0.0.0',
-    tokens: parseTokens(env.KB_TOKENS),
-    adminToken: env.KB_ADMIN_TOKEN ?? '',
-    adminFrom: env.KB_ADMIN_FROM === 'any' ? 'any' : 'local',
-    tlsCert: env.KB_TLS_CERT ?? '',
-    tlsKey: env.KB_TLS_KEY ?? '',
-    publicUrl: env.KB_PUBLIC_URL ?? '',
-    mode: env.KB_MODE === 'vps' ? 'vps' : 'local',
-    claudeBin: env.KB_CLAUDE_BIN ?? 'claude',
-    embedder: env.KB_EMBEDDER ?? 'hash',
-    gitCommit: env.KB_GIT === '1',
+    root: path.resolve(env.KOA_ROOT ?? env.KB_ROOT ?? './knowledge'),
+    dbFile: path.resolve(env.KOA_DB ?? env.KB_DB ?? './data/index.db'),
+    inboxDir: path.resolve(env.KOA_INBOX ?? env.KB_INBOX ?? './inbox'),
+    dataDir: path.resolve(env.KOA_DATA ?? env.KB_DATA ?? './data'),
+    port: Number(env.KOA_PORT ?? env.KB_PORT ?? 8787),
+    // Reachable from other machines by default: a valid worker token is the only gate. KOA_HOST=127.0.0.1 keeps it to this machine.
+    host: env.KOA_HOST ?? env.KB_HOST ?? '0.0.0.0',
+    tokens: parseTokens(env.KOA_TOKENS ?? env.KB_TOKENS),
+    adminToken: env.KOA_ADMIN_TOKEN ?? env.KB_ADMIN_TOKEN ?? '',
+    adminFrom: (env.KOA_ADMIN_FROM ?? env.KB_ADMIN_FROM) === 'any' ? 'any' : 'local',
+    tlsCert: env.KOA_TLS_CERT ?? env.KB_TLS_CERT ?? '',
+    tlsKey: env.KOA_TLS_KEY ?? env.KB_TLS_KEY ?? '',
+    publicUrl: env.KOA_PUBLIC_URL ?? env.KB_PUBLIC_URL ?? '',
+    mode: (env.KOA_MODE ?? env.KB_MODE) === 'vps' ? 'vps' : 'local',
+    claudeBin: env.KOA_CLAUDE_BIN ?? env.KB_CLAUDE_BIN ?? 'claude',
+    embedder: env.KOA_EMBEDDER ?? env.KB_EMBEDDER ?? 'hash',
+    gitCommit: (env.KOA_GIT ?? env.KB_GIT) === '1',
   };
   const merged = { ...cfg, ...overrides };
-  if (!!merged.tlsCert !== !!merged.tlsKey) throw new Error('KB_TLS_CERT and KB_TLS_KEY must be set together');
+  if (!!merged.tlsCert !== !!merged.tlsKey) throw new Error('KOA_TLS_CERT and KOA_TLS_KEY must be set together');
   return merged;
 }

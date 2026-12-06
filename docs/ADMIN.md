@@ -14,17 +14,17 @@ Yêu cầu: Node ≥ 22.13, `claude` CLI đã đăng nhập (hoặc `ANTHROPIC_A
 
 ```bash
 npm install
-npm test                                       # LLM giả nên không tốn token
-KB_ADMIN_TOKEN=<chuỗi-ngẫu-nhiên> npm run dev  # gateway: http://127.0.0.1:8787 (dashboard: /dashboard, MCP: /mcp)
+npm test                                        # LLM giả nên không tốn token
+KOA_ADMIN_TOKEN=<chuỗi-ngẫu-nhiên> npm run dev  # gateway: http://127.0.0.1:8787 (dashboard: /dashboard, MCP: /mcp)
 ```
 
-1. Mở `/dashboard`, nhập `KB_ADMIN_TOKEN`. **Tab Project: khai báo hồ sơ dự án** (tên, mô tả, "dùng kho khi…", "KHÔNG dùng kho khi…"). Đây là phần quyết định agent có dùng kho đúng chỗ hay không.
-2. **Workers → tạo token** cho từng người, điền ô "Projects" là các project họ được dùng (token chỉ kết nối được tới project đã cấp). Trang hiện sẵn các lệnh `kb.mjs`; gửi riêng cho người đó cùng URL, tên project và phạm vi.
+1. Mở `/dashboard`, nhập `KOA_ADMIN_TOKEN`. **Tab Project: khai báo hồ sơ dự án** (tên, mô tả, "dùng kho khi…", "KHÔNG dùng kho khi…"). Đây là phần quyết định agent có dùng kho đúng chỗ hay không.
+2. **Workers → tạo token** cho từng người, điền ô "Projects" là các project họ được dùng (token chỉ kết nối được tới project đã cấp). Trang hiện sẵn các lệnh `koa`; gửi riêng cho người đó cùng URL, tên project và phạm vi.
 3. **Tài liệu → tải lên** tài liệu của dự án (mọi loại file: md, pdf, docx, xlsx, code, ảnh, zip). Orchestrator đọc rồi lưu thành tri thức. Đây là cách nhanh nhất để kho có kiến thức đúng và mới.
 3b. (Tuỳ chọn) **Sources** → thêm repo/thư mục/website làm nguồn tri thức, bấm Sync.
 4. Kiểm tra: `npm run ask -- "Orchestrator chạy bằng gì?"`.
 
-Gateway nghe mọi giao diện ngay từ đầu và **chỉ cần token worker đúng là gọi được** (không có cấu hình mạng nào khác). Địa chỉ cho worker hiện ở log khởi động và dashboard (tab Workers), ví dụ `http://192.168.1.6:8787/mcp`. Dashboard/admin API chỉ vào được trực tiếp từ chính máy chủ. Tuỳ chọn: `KB_HOST=127.0.0.1` (chỉ máy này), `KB_TLS_CERT`/`KB_TLS_KEY` (HTTPS). Chi tiết: `DEPLOY.md`. Chạy lâu dài (systemd/launchd), biến môi trường, sao lưu, xử lý sự cố: `SETUP.md` Phần A và D.
+Gateway nghe mọi giao diện ngay từ đầu và **chỉ cần token worker đúng là gọi được** (không có cấu hình mạng nào khác). Địa chỉ cho worker hiện ở log khởi động và dashboard (tab Workers), ví dụ `http://192.168.1.6:8787/mcp`. Dashboard/admin API chỉ vào được trực tiếp từ chính máy chủ. Tuỳ chọn: `KOA_HOST=127.0.0.1` (chỉ máy này), `KOA_TLS_CERT`/`KOA_TLS_KEY` (HTTPS). Chi tiết: `DEPLOY.md`. Chạy lâu dài (systemd/launchd), biến môi trường, sao lưu, xử lý sự cố: `SETUP.md` Phần A và D.
 
 Lệnh: `serve`, `reindex`, `ask "<q>" [projects]`, `curate`, `sync <source>`, `worker-add <name> [projects]`, `npm run netcheck`.
 
@@ -51,13 +51,13 @@ Kiến thức vào kho theo đúng hai đường:
 - **Biết câu trả lời có được tái sử dụng không:** tab Requests có cột "Tái sử dụng" (có / một phần / không, kèm quyết định của router và card liên quan), và mỗi câu trả lời cho worker có dòng "Tái sử dụng: …". Khi nguồn chỉ trả lời được một phần, worker nhận phần tìm được kèm nhãn "CHƯA ĐỦ" và phần còn thiếu (không lưu thành card); câu không tìm thấy không bị tìm lại trong 15 phút. Token không có project chứa tri thức sẽ nhận lời giải thích thay vì MISS trơn.
 - **Tài liệu tải lên** (tab "Tài liệu" trên dashboard, tối đa 100 MB mỗi file): md/txt/code đọc trực tiếp; docx/pptx/xlsx/odt trích văn bản bằng `unzip`; pdf bằng `pdftotext` (nếu có) hoặc agent tự đọc; ảnh do agent đọc; zip được giải nén. File được lập chỉ mục để tìm kiếm ngay, rồi orchestrator đọc và lưu thành card (chỉ giữ card có trích dẫn kiểm chứng được). Xoá tài liệu thì xoá luôn card và chỉ mục của nó.
 - **ACL theo project** xuyên suốt; **Dashboard** cho thống kê, tài liệu, card, nguồn, cài đặt, worker, request, inbox/probe.
-- **Worker kit đa agent, theo từng thư mục dự án**: `kb.mjs init/add/list/doctor/sync/remove` (người dùng tự chọn thư mục nào dùng orchestrator), `probe-responder.mjs`; cả hai với `--agent claude|codex|agy`. Kết nối MCP gắn với một project (`/mcp?project=…`) nên phiên chỉ thấy và chỉ ghi vào project đó.
+- **Worker kit đa agent, theo từng thư mục dự án**: `koa.mjs init/add/list/doctor/sync/remove` (người dùng tự chọn thư mục nào dùng orchestrator), `probe-responder.mjs`; cả hai với `--agent claude|codex|agy`. Kết nối MCP gắn với một project (`/mcp?project=…`) nên phiên chỉ thấy và chỉ ghi vào project đó.
 
 ## 3. Giới hạn đã biết (trung thực)
 
-- **Chi phí/độ chính xác đã đo (pilot, Sonnet, 8 task, một lần chạy mỗi nhánh):** worker + kb dùng ít token hơn 27% nhưng chi phí USD gần bằng worker tự làm (1,10 so với 1,08 USD): token của orchestrator đắt hơn token đọc cache của worker. Câu hỏi diễn đạt lại sau khi kho có card: 18,3k → 2,4k token orchestrator (kho nhỏ, Haiku). Các điểm yếu thấy được: câu **không có đáp án** vẫn tốn nhiều (agent tìm không ra), tái sử dụng giữa các task khác nhau thấp, và khi nguồn **mâu thuẫn nhau** (ví dụ tài liệu ghi bản gói cũ trong khi tài liệu khác ghi bản mới hơn) hệ thống không biết bên nào đúng. Worker thường **không tự gọi** `publish_result`. Số liệu và biểu đồ: `benchmark.html`; kịch bản đo đầy đủ chưa chạy: `BENCHMARK-SCENARIO.md`.
+- **Chi phí/độ chính xác đã đo (pilot, Sonnet, 8 task, một lần chạy mỗi nhánh):** worker + koa dùng ít token hơn 27% nhưng chi phí USD gần bằng worker tự làm (1,10 so với 1,08 USD): token của orchestrator đắt hơn token đọc cache của worker. Câu hỏi diễn đạt lại sau khi kho có card: 18,3k → 2,4k token orchestrator (kho nhỏ, Haiku). Các điểm yếu thấy được: câu **không có đáp án** vẫn tốn nhiều (agent tìm không ra), tái sử dụng giữa các task khác nhau thấp, và khi nguồn **mâu thuẫn nhau** (ví dụ tài liệu ghi bản gói cũ trong khi tài liệu khác ghi bản mới hơn) hệ thống không biết bên nào đúng. Worker thường **không tự gọi** `publish_result`. Số liệu và biểu đồ: `benchmark.html`; kịch bản đo đầy đủ chưa chạy: `BENCHMARK-SCENARIO.md`.
 - Upload: xlsx chỉ trích chuỗi văn bản (không có số), thẻ từ ảnh có độ tin tối đa 0,6 (không kiểm chứng được trích dẫn), tải cùng nội dung hai lần thì có thẻ trùng (chưa có bước gộp).
-- Embedder mặc định `hash` là fuzzy-lexical **không có ngữ nghĩa** (liên quan ~0.3–0.6, không liên quan ~0.1; ngưỡng tự động 0.5). Cần diễn đạt đa dạng → `KB_EMBEDDER=transformers:…` (đã code, **chưa chạy thử**; ngưỡng 0.88 chưa hiệu chỉnh).
+- Embedder mặc định `hash` là fuzzy-lexical **không có ngữ nghĩa** (liên quan ~0.3–0.6, không liên quan ~0.1; ngưỡng tự động 0.5). Cần diễn đạt đa dạng → `KOA_EMBEDDER=transformers:…` (đã code, **chưa chạy thử**; ngưỡng 0.88 chưa hiệu chỉnh).
 - Codex: chưa kiểm chứng gọi tool `ask` bằng model thật, `--token-in-config`, và probe responder thật; token của responder là ước tính (codex không báo). agy: không có cơ chế tắt web riêng cho `--centralize`, không có cờ chỉ-đọc cho probe responder (dựa vào việc headless từ chối thao tác cần xác nhận).
 - Chi phí một câu trả lời probe trên laptop người trả lời (đo thực tế): claude ~8k token, agy ~16.5k; trần mặc định 20k/ngày.
 - Chunker code dùng heuristic (regex), chưa phải tree-sitter. Chưa có rerank.
@@ -74,16 +74,16 @@ src/         gateway: config, cards, db, embed, retrieve, chunker, sources, rag,
              probes, curate, service, mcp, admin, app, jobs, main, dashboard.html
 test/        node:test (LLM giả, git/web/HTTP thật cục bộ)
 knowledge/   card mẫu
-worker-kit/  kb.mjs (đăng ký thư mục dự án), install.mjs (cấp thấp), probe-responder.mjs,
-             lib/agents.mjs (cài/gỡ/adapter cho claude/codex/agy), lib/registry.mjs, skills/kb-research
+worker-kit/  koa.mjs (đăng ký thư mục dự án), install.mjs (cấp thấp), probe-responder.mjs,
+             lib/agents.mjs (cài/gỡ/adapter cho claude/codex/agy), lib/registry.mjs, skills/koa-research
 infra/       relay (Caddy), wireguard, service (systemd/launchd)
 scripts/     netcheck.ts
 docs/        ADMIN.md, SETUP.md, DEPLOY.md, ARCHITECTURE.md, tài liệu thiết kế (HTML) và kết quả đo
 ```
 
-## Phát hành worker kit (`kb`)
+## Phát hành worker kit (`koa`)
 
-Worker cài bằng `npm install -g agent-kb-worker`. Publish tay: tăng `version` trong `worker-kit/package.json`, rồi `cd worker-kit && npm publish` (cần token npm bypass 2FA hoặc `--otp=<mã>`). Phát hành: tăng `version` trong `worker-kit/package.json`, commit, rồi
+Worker cài bằng `npm install -g koa-worker`. Publish tay: tăng `version` trong `worker-kit/package.json`, rồi `cd worker-kit && npm publish` (cần token npm bypass 2FA hoặc `--otp=<mã>`). Phát hành: tăng `version` trong `worker-kit/package.json`, commit, rồi
 `git tag worker-kit-v<version> && git push --tags`. Workflow `release-worker-kit` đính tarball vào GitHub Release và,
 nếu repo có secret `NPM_TOKEN` (npm automation token), publish lên npm.
-Release luôn có file tên cố định `agent-kb-worker.tgz`, nên URL `releases/latest/download/agent-kb-worker.tgz` không đổi.
+Release luôn có file tên cố định `koa-worker.tgz`, nên URL `releases/latest/download/koa-worker.tgz` không đổi.

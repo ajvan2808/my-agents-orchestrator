@@ -1,17 +1,26 @@
-// The user's own list of project folders that use the orchestrator, kept in ~/.kb-worker/config.json (chmod 600).
-// Only agent sessions started inside one of these folders (or below) get the kb MCP tools and call the orchestrator.
+// The user's own list of project folders that use the orchestrator, kept in ~/.koa-worker/config.json (chmod 600).
+// Only agent sessions started inside one of these folders (or below) get the koa MCP tools and call the orchestrator.
 
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-export const configDir = () => process.env.KB_WORKER_HOME ?? path.join(os.homedir(), '.kb-worker');
+export const configDir = () => process.env.KOA_WORKER_HOME ?? process.env.KB_WORKER_HOME ?? path.join(os.homedir(), '.koa-worker');
 export const configPath = () => path.join(configDir(), 'config.json');
+
+const legacyConfigPath = () => path.join(os.homedir(), '.kb-worker', 'config.json');
 
 export const emptyConfig = () => ({ version: 1, url: '', token: '', agents: 'auto', folders: [] });
 
 export function loadConfig() {
-  const f = configPath();
+  let f = configPath();
+  // Legacy `kb` installations kept their registry in ~/.kb-worker/config.json. When neither
+  // KOA_WORKER_HOME nor KB_WORKER_HOME pins the location and the new file does not exist yet,
+  // fall back to the legacy file so `koa list` / `koa sync` pick up the old registered folders;
+  // the next saveConfig() then writes them to ~/.koa-worker/config.json (chmod 600).
+  if (!process.env.KOA_WORKER_HOME && !process.env.KB_WORKER_HOME && !fs.existsSync(f) && fs.existsSync(legacyConfigPath())) {
+    f = legacyConfigPath();
+  }
   if (!fs.existsSync(f)) return emptyConfig();
   try {
     return { ...emptyConfig(), ...JSON.parse(fs.readFileSync(f, 'utf8')) };

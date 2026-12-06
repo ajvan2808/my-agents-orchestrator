@@ -95,7 +95,7 @@ describe('MCP connection bound to a project (/mcp?project=…)', () => {
     assert.equal(rec.project, 'alpha');
   });
 
-  it('tool descriptions tell the agent the scope, so it can skip the kb for unrelated prompts', async () => {
+  it('tool descriptions tell the agent the scope, so it can skip the koa for unrelated prompts', async () => {
     const scoped = await connect('?project=alpha');
     const askTool = (await scoped.listTools()).tools.find((t) => t.name === 'ask')!;
     assert.match(askTool.description!, /DỰ ÁN "alpha"/);

@@ -40,12 +40,12 @@ export class ClaudeCliRunner implements Runner {
   /**
    * lean (default): replace Claude Code's own system prompt with ours and ignore user settings/MCP/slash commands.
    * Measured: ~4.4k -> ~1.2k input tokens per call, and the orchestrator no longer depends on the operator's
-   * hooks / CLAUDE.md / MCP servers. Disable with KB_CLI_LEAN=0 if a tool-heavy prompt needs the default one.
+   * hooks / CLAUDE.md / MCP servers. Disable with KOA_CLI_LEAN=0 (or KB_CLI_LEAN=0) if a tool-heavy prompt needs the default one.
    */
   constructor(
     private bin = 'claude',
     private env: NodeJS.ProcessEnv = process.env,
-    private lean = process.env.KB_CLI_LEAN !== '0',
+    private lean = (process.env.KOA_CLI_LEAN ?? process.env.KB_CLI_LEAN) !== '0',
   ) {}
 
   run(req: LlmRequest): Promise<LlmResponse> {

@@ -217,7 +217,7 @@ export async function handleAdmin(kb: Kb, svc: Service, req: http.IncomingMessag
         if (!/^[A-Za-z0-9_.-]{1,40}$/.test(name)) throw new HttpError(400, 'name must match [A-Za-z0-9_.-]{1,40}');
         if (kb.allWorkers().some((w) => w.name === name) || kb.db.prepare('SELECT 1 FROM workers WHERE name = ?').get(name)) throw new HttpError(409, 'worker already exists');
         const projects = Array.isArray(body.projects) ? body.projects.map(String) : [];
-        const token = `kbw_${randomBytes(24).toString('base64url')}`;
+        const token = `koa_${randomBytes(24).toString('base64url')}`;
         kb.db.prepare('INSERT INTO workers (name, token_hash, projects, created) VALUES (?,?,?,?)').run(name, hashToken(token), JSON.stringify(projects), new Date().toISOString());
         return send(res, 201, { name, projects, token, note: 'Token chỉ hiển thị một lần.' });
       }

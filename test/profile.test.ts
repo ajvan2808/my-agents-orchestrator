@@ -112,7 +112,7 @@ describe('project profile on the gateway', () => {
 
 describe('worker-kit renders skill and rules from the profile', () => {
   const P = { name: 'Billing Platform', description: 'Thanh toán nội bộ.', useWhen: ['API billing', 'quy ước đặt tên'], dontUseWhen: ['repo web-frontend'] };
-  const tpl = fs.readFileSync(path.resolve('worker-kit/skills/kb-research/SKILL.md'), 'utf8');
+  const tpl = fs.readFileSync(path.resolve('worker-kit/skills/koa-research/SKILL.md'), 'utf8');
 
   it('skill: scope, use / do-not-use bullets and a YAML-safe description that carries the examples', () => {
     const out = renderSkill(tpl, { profile: P });
@@ -144,17 +144,17 @@ describe('worker-kit renders skill and rules from the profile', () => {
   it('rules block lists the in/out-of-scope items and stays a single idempotent block', () => {
     const b = rulesBlock({ profile: P });
     assert.match(b, /Phạm vi: dự án "Billing Platform": Thanh toán nội bộ\./);
-    assert.match(b, /Thuộc phạm vi \(nên hỏi kb\), ví dụ:\n {2}- API billing/);
-    assert.match(b, /KHÔNG dùng kb cho:\n {2}- repo web-frontend/);
-    assert.match(b, /Câu hỏi chung[^\n]*KHÔNG dùng kb/);
-    assert.equal(b.split('kb-worker-kit:begin').length, 2);
+    assert.match(b, /Thuộc phạm vi \(nên hỏi koa\), ví dụ:\n {2}- API billing/);
+    assert.match(b, /KHÔNG dùng koa cho:\n {2}- repo web-frontend/);
+    assert.match(b, /Câu hỏi chung[^\n]*KHÔNG dùng koa/);
+    assert.equal(b.split('koa-worker-kit:begin').length, 2);
   });
 });
 
 // ------------------------------------------------------------------------------------------------------------------
 // End to end: kb.mjs against a live gateway, with fake agent binaries
 
-describe('kb.mjs uses the orchestrator profile (live gateway)', () => {
+describe('koa.mjs uses the orchestrator profile (live gateway)', () => {
   let env: TestEnv;
   let srv: Awaited<ReturnType<typeof listen>>;
   before(async () => {
@@ -176,7 +176,7 @@ describe('kb.mjs uses the orchestrator profile (live gateway)', () => {
     const kb = (args: string[], env: Record<string, string> = {}) => {
       if (args[0] === 'add' && !args.includes('--no-rules') && !('LEAN' in env)) args = [...args, '--with-rules'];
       return new Promise<{ status: number | null; out: string }>((resolve) => {
-        const c = spawn(process.execPath, ['worker-kit/kb.mjs', ...args], { env: { PATH: `${fakes}:/usr/bin:/bin`, HOME: home, KB_WORKER_HOME: path.join(root, 'kbhome'), ...Object.fromEntries(Object.entries(env).filter(([k]) => k !== 'LEAN')) } });
+        const c = spawn(process.execPath, ['worker-kit/koa.mjs', ...args], { env: { PATH: `${fakes}:/usr/bin:/bin`, HOME: home, KOA_WORKER_HOME: path.join(root, 'kbhome'), ...Object.fromEntries(Object.entries(env).filter(([k]) => k !== 'LEAN')) } });
         let out = '';
         c.stdout.on('data', (d) => (out += d));
         c.stderr.on('data', (d) => (out += d));
@@ -196,12 +196,12 @@ describe('kb.mjs uses the orchestrator profile (live gateway)', () => {
       assert.equal(add.status, 0, add.out);
       assert.match(add.out, /Hồ sơ dự án từ orchestrator: "Billing Platform"/);
 
-      const skill = read(path.join(b.proj, '.claude/skills/kb-research/SKILL.md'));
+      const skill = read(path.join(b.proj, '.claude/skills/koa-research/SKILL.md'));
       assert.match(skill, /dự án "Billing Platform": Thanh toán nội bộ\./);
       assert.match(skill, /- API billing/);
       assert.match(skill, /- repo web-frontend/);
-      assert.match(read(path.join(b.proj, 'CLAUDE.local.md')), /KHÔNG dùng kb cho:\n {2}- repo web-frontend/);
-      assert.match(read(path.join(b.proj, 'AGENTS.md')), /Thuộc phạm vi \(nên hỏi kb\), ví dụ:\n {2}- API billing/);
+      assert.match(read(path.join(b.proj, 'CLAUDE.local.md')), /KHÔNG dùng koa cho:\n {2}- repo web-frontend/);
+      assert.match(read(path.join(b.proj, 'AGENTS.md')), /Thuộc phạm vi \(nên hỏi koa\), ví dụ:\n {2}- API billing/);
 
       const ok = await b.kb(['doctor']);
       assert.equal(ok.status, 0, ok.out);
@@ -216,7 +216,7 @@ describe('kb.mjs uses the orchestrator profile (live gateway)', () => {
       assert.match(stale.out, /✗ agy: quy tắc trong AGENTS\.md/);
       assert.equal((await b.kb(['sync'])).status, 0);
       assert.match(read(path.join(b.proj, 'CLAUDE.local.md')), /đối soát giao dịch/);
-      assert.match(read(path.join(b.proj, '.claude/skills/kb-research/SKILL.md')), /đối soát giao dịch/);
+      assert.match(read(path.join(b.proj, '.claude/skills/koa-research/SKILL.md')), /đối soát giao dịch/);
       assert.equal((await b.kb(['doctor'])).status, 0, 'in sync again');
     } finally {
       b.cleanup();
@@ -242,13 +242,13 @@ describe('kb.mjs uses the orchestrator profile (live gateway)', () => {
     const b = box();
     try {
       await b.kb(['init', '--url', `${srv.base}/mcp`, '--no-save-token']); // token only via env, as when each agent has its own
-      assert.equal((await b.kb(['add', b.proj, '--agent', 'agy'], { KB_TOKEN: 'tok-alice' })).status, 0);
+      assert.equal((await b.kb(['add', b.proj, '--agent', 'agy'], { KOA_TOKEN: 'tok-alice' })).status, 0);
       assert.match(read(path.join(b.proj, 'AGENTS.md')), /- API billing/);
       // codex needs no token on disk, so it runs without one: it must not downgrade the AGENTS.md block agy just wrote
       const codex = await b.kb(['add', b.proj, '--agent', 'codex']);
       assert.equal(codex.status, 0, codex.out);
-      assert.match(read(path.join(b.proj, 'AGENTS.md')), /Thuộc phạm vi \(nên hỏi kb\), ví dụ:\n {2}- API billing/);
-      assert.equal((read(path.join(b.proj, 'AGENTS.md')).match(/kb-worker-kit:begin/g) ?? []).length, 1);
+      assert.match(read(path.join(b.proj, 'AGENTS.md')), /Thuộc phạm vi \(nên hỏi koa\), ví dụ:\n {2}- API billing/);
+      assert.equal((read(path.join(b.proj, 'AGENTS.md')).match(/koa-worker-kit:begin/g) ?? []).length, 1);
       // and a gateway outage later does not downgrade anything either
       const down = await b.kb(['init', '--url', `${srv.base}/mcp`, '--no-save-token']);
       assert.equal(down.status, 0);

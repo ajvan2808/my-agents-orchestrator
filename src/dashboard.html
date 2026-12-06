@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>KB Dashboard</title>
+<title>KOA Dashboard</title>
 <style>
   :root{--bg:#0f1420;--panel:#171e2e;--line:#2a3550;--txt:#e6ebf5;--mut:#9aa6bf;--acc:#4f8cff;--ok:#34d399;--bad:#f472b6;--warn:#f59e0b}
   *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--txt);font:14px/1.5 -apple-system,Segoe UI,Roboto,sans-serif}
@@ -34,18 +34,18 @@
 <body>
 <div id="login" class="card" style="display:none">
   <h3>Admin token</h3>
-  <p class="mut">Nhập giá trị <code>KB_ADMIN_TOKEN</code> của máy chủ. Token chỉ lưu trong sessionStorage của tab này.</p>
+  <p class="mut">Nhập giá trị <code>KOA_ADMIN_TOKEN</code> (hoặc <code>KB_ADMIN_TOKEN</code>) của máy chủ. Token chỉ lưu trong sessionStorage của tab này.</p>
   <div class="row"><input id="tok" type="password" style="flex:1" autocomplete="off"><button class="b" id="go">Vào</button></div>
 </div>
 <div id="app" style="display:none">
-  <header><h1>KB Dashboard</h1><nav id="nav"></nav></header>
+  <header><h1>KOA Dashboard</h1><nav id="nav"></nav></header>
   <main id="main"></main>
 </div>
 <div id="msg"></div>
 <script>
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let TOKEN = sessionStorage.getItem('kb_admin') || '';
+let TOKEN = sessionStorage.getItem('koa_admin') || '';
 const TABS = ['Overview','Project','Tài liệu','Cards','Sources','Settings','Workers','Requests','Inbox & Probes'];
 let tab = 'Overview';
 
@@ -54,7 +54,7 @@ function toast(t, bad) { const m = $('#msg'); m.textContent = t; m.style.borderC
 window.addEventListener('unhandledrejection', (e) => { toast(String(e.reason?.message || e.reason), true); });
 async function api(method, path, body) {
   const r = await fetch('/admin/api/' + path, { method, headers: { Authorization: 'Bearer ' + TOKEN, 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
-  if (r.status === 401) { sessionStorage.removeItem('kb_admin'); TOKEN = ''; boot(); throw new Error('unauthorized'); }
+  if (r.status === 401) { sessionStorage.removeItem('koa_admin'); TOKEN = ''; boot(); throw new Error('unauthorized'); }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || r.statusText);
   return j;
@@ -76,7 +76,7 @@ function boot() {
   $('#nav').innerHTML = TABS.map(t => `<button data-t="${esc(t)}" class="${t === tab ? 'on' : ''}">${esc(t)}</button>`).join('');
   render();
 }
-$('#go').onclick = () => { TOKEN = $('#tok').value.trim(); sessionStorage.setItem('kb_admin', TOKEN); boot(); };
+$('#go').onclick = () => { TOKEN = $('#tok').value.trim(); sessionStorage.setItem('koa_admin', TOKEN); boot(); };
 $('#nav').onclick = (e) => { const t = e.target.dataset?.t; if (t) { tab = t; boot(); } };
 
 async function render() {
@@ -86,7 +86,7 @@ async function render() {
 
 const VIEWS = {
   async Overview(m) {
-    const days = Number(sessionStorage.getItem('kb_days') || 7);
+    const days = Number(sessionStorage.getItem('koa_days') || 7);
     const s = await api('GET', 'stats?days=' + days);
     const tiers = ['T0','T1','S1','S2','S3','S4','MISS'];
     m.innerHTML = `
@@ -105,7 +105,7 @@ const VIEWS = {
         ${tiers.map(t => `<tr><td>${t}</td><td>${fmt(s.by_tier[t] || 0)}</td><td>${s.avg_latency_ms[t] ?? '-'}</td></tr>`).join('')}</table>
         <p class="mut">${esc(s.est_tokens_saved_note)}</p></div>
       <div class="card"><b>Card theo nguồn gốc</b><div>${Object.entries(s.cards).map(([k,v]) => `<span class="tag">${esc(k)}: ${v}</span> `).join('') || '<span class="mut">chưa có</span>'}</div></div>`;
-    $('#days').onchange = (e) => { sessionStorage.setItem('kb_days', e.target.value); render(); };
+    $('#days').onchange = (e) => { sessionStorage.setItem('koa_days', e.target.value); render(); };
   },
 
   async Project(m) {
@@ -113,7 +113,7 @@ const VIEWS = {
     const v = (x) => esc(x ?? '');
     m.innerHTML = `<div class="card"><b>Hồ sơ dự án</b>
       <p class="mut">Orchestrator này giữ tri thức của <b>đúng một dự án</b>. Hồ sơ dưới đây là hướng dẫn mà <b>mọi worker agent</b> nhận được để biết khi nào nên (và không nên) hỏi kho: agent chỉ dùng kho khi việc đang làm thuộc dự án này.
-      Hướng dẫn này đến agent qua chính kết nối MCP (instructions + mô tả công cụ), nên đổi xong có hiệu lực ngay ở kết nối kế tiếp và không cần cài file nào vào thư mục của worker. Agent còn biết mình đang ở dự án nào nhờ thư mục nó chạy. (Worker nào cài thêm skill/quy tắc bằng <code>--with-rules</code> thì cần chạy <code>kb sync</code> để làm mới file.)</p>
+      Hướng dẫn này đến agent qua chính kết nối MCP (instructions + mô tả công cụ), nên đổi xong có hiệu lực ngay ở kết nối kế tiếp và không cần cài file nào vào thư mục của worker. Agent còn biết mình đang ở dự án nào nhờ thư mục nó chạy. (Worker nào cài thêm skill/quy tắc bằng <code>--with-rules</code> thì cần chạy <code>koa sync</code> để làm mới file.)</p>
       <label>Tên dự án<input id="pn" value="${v(p.name)}" maxlength="60" style="width:100%"></label>
       <label>Mô tả ngắn (dự án làm gì, gồm những repo/thành phần nào)<textarea id="pd" style="min-height:70px" maxlength="600">${v(p.description)}</textarea></label>
       <label>Dùng kho khi… (mỗi dòng một ý; ví dụ: "hỏi về kiến trúc module X", "quy ước đặt tên API")<textarea id="pu">${v((p.use_when || []).join('\n'))}</textarea></label>
@@ -130,12 +130,12 @@ const VIEWS = {
   },
 
   async Cards(m) {
-    const q = sessionStorage.getItem('kb_q') || '';
+    const q = sessionStorage.getItem('koa_q') || '';
     const list = await api('GET', 'cards?limit=100&q=' + encodeURIComponent(q));
     m.innerHTML = `<div class="row"><input id="q" placeholder="Tìm card…" value="${esc(q)}" style="flex:1"><button class="b" id="s">Tìm</button><button class="b g" id="clr" title="Xoá ô tìm kiếm, hiện tất cả card">Xoá lọc</button><button class="b g" id="ri">Reindex</button></div>
       <div class="card"><table><tr><th>ID</th><th>Câu hỏi / đáp án</th><th>Nguồn gốc</th><th>Tin cậy</th><th>Trạng thái</th><th></th></tr>
       ${list.map(c => `<tr data-id="${esc(c.id)}" style="cursor:pointer"><td>${esc(c.id)}<br><span class="tag">${esc(c.project)}</span></td><td><b>${esc(c.question)}</b><br><span class="mut">${esc(c.l0)}</span></td><td>${esc(c.origin)}</td><td>${c.confidence}</td><td>${c.pinned ? '📌 ' : ''}${c.flag ? '<span class="warn">cần kiểm chứng</span>' : '<span class="ok">ok</span>'}</td><td><button class="b r" data-del="${esc(c.id)}">Xoá</button></td></tr>`).join('') || '<tr><td colspan="6" class="mut">Không có card nào.</td></tr>'}</table></div><div id="detail"></div>`;
-    const go = () => { sessionStorage.setItem('kb_q', $('#q').value); render(); };
+    const go = () => { sessionStorage.setItem('koa_q', $('#q').value); render(); };
     $('#s').onclick = go; $('#q').onkeydown = (e) => e.key === 'Enter' && go();
     $('#clr').onclick = () => { $('#q').value = ''; go(); };
     $('#q').oninput = () => { if (!$('#q').value) go(); }; // emptying the box shows every card again
@@ -226,8 +226,8 @@ const VIEWS = {
     const addr = netUrls.length
       ? `<div class="card"><b>Địa chỉ gateway cho worker</b>${modeTag}${net.tls ? ' <span class="tag ok">HTTPS</span>' : ' <span class="tag warn">HTTP thường: token đi không mã hoá</span>'}<pre>${esc(netUrls.join('\n'))}</pre><span class="mut">Chỉ cần token worker đúng là gọi được. ${vps ? 'Đây là địa chỉ công khai của VPS.' : 'Địa chỉ đầu tiên là địa chỉ nên dùng.'}</span></div>`
       : vps
-        ? `<div class="card"><b>Địa chỉ gateway cho worker</b>${modeTag}<p class="warn">Chưa xác định được địa chỉ công khai của VPS (IP nội bộ của cloud không dùng được từ bên ngoài). Đặt <code>KB_PUBLIC_URL=http://&lt;IP-công-khai&gt;:${esc(net.port)}</code> trong cấu hình dịch vụ rồi khởi động lại.</p></div>`
-        : `<div class="card"><b>Địa chỉ gateway cho worker</b><p class="warn">Chưa công bố: gateway chỉ nghe trên máy này (${esc(net.host)}:${net.port}). Bỏ <code>KB_HOST=127.0.0.1</code> (mặc định là nghe mọi giao diện) để máy khác kết nối được.</p></div>`;
+        ? `<div class="card"><b>Địa chỉ gateway cho worker</b>${modeTag}<p class="warn">Chưa xác định được địa chỉ công khai của VPS (IP nội bộ của cloud không dùng được từ bên ngoài). Đặt <code>KOA_PUBLIC_URL=http://&lt;IP-công-khai&gt;:${esc(net.port)}</code> trong cấu hình dịch vụ rồi khởi động lại.</p></div>`
+        : `<div class="card"><b>Địa chỉ gateway cho worker</b><p class="warn">Chưa công bố: gateway chỉ nghe trên máy này (${esc(net.host)}:${net.port}). Bỏ <code>KOA_HOST=127.0.0.1</code> (mặc định là nghe mọi giao diện) để máy khác kết nối được.</p></div>`;
     m.innerHTML = addr + `<div class="card"><b>Tạo worker mới</b><div class="row" style="margin-top:8px"><label>Tên<input id="wn" placeholder="alice"></label><label>Projects (phân tách dấu phẩy)<input id="wp" value="${esc((net.projects || []).join(','))}" placeholder="projX,projY"></label><button class="b" id="wa" style="align-self:flex-end">Tạo token</button></div><div id="newtok"></div></div>
       <div class="card"><table><tr><th>Tên</th><th>Projects</th><th>Nguồn</th><th title="Lần cuối worker gọi tới gateway (MCP, hồ sơ hoặc probe). Reset khi gateway khởi động lại.">Kết nối lần cuối</th><th>Poll cuối</th><th></th></tr>
       ${list.map(w => `<tr><td>${esc(w.name)} ${w.revoked ? '<span class="tag bad">đã thu hồi</span>' : ''}</td><td>${(w.projects||[]).length ? esc(w.projects.join(', ')) : '<span class="tag warn" title="Token không có project nào nên không thấy tri thức của dự án (mọi câu hỏi sẽ MISS). Thu hồi và tạo lại với project.">chỉ shared: không thấy tri thức dự án</span>'}</td><td>${esc(w.source)}</td><td class="mut">${esc(w.last_seen ? w.last_seen.slice(5,19).replace('T',' ') : 'chưa kết nối')}</td><td class="mut">${esc(w.last_poll || '-')}</td><td>${w.source==='dashboard' && !w.revoked ? `<button class="b r" data-n="${esc(w.name)}">Thu hồi</button>` : ''}</td></tr>`).join('')}</table></div>`;
@@ -235,7 +235,7 @@ const VIEWS = {
       const r = await api('POST', 'workers', { name: $('#wn').value.trim(), projects: $('#wp').value.split(',').map(x => x.trim()).filter(Boolean) });
       const u = netUrls[0] || (location.origin + '/mcp'), t = r.token;
       const proj = (r.projects && r.projects[0]) || '<tên-project>';
-      const cmds = `# 0) Một lần: cài công cụ kb trên laptop của worker (cần Node.js >= 18)\nnpm install -g agent-kb-worker\n\n# 1) Một lần: lưu địa chỉ + token\nkb init --url ${u} --token ${t}\n\n# 2) Chọn thư mục dự án nào dùng orchestrator (lặp lại cho từng thư mục)\nkb add <thư-mục-dự-án> --project ${proj} --topic "<phạm vi của dự án>" --agent claude\n#    --agent: claude | codex | agy | claude,agy | auto (mọi agent có trên máy)\n\n# 3) Kiểm tra / xem danh sách / gỡ\nkb doctor\nkb list\nkb remove <thư-mục-dự-án>\n\n# Codex: token đọc từ biến môi trường khi chạy Codex\nexport KB_TOKEN=${t}`;
+      const cmds = `# 0) Một lần: cài công cụ koa trên laptop của worker (cần Node.js >= 18)\nnpm install -g koa-worker\n\n# 1) Một lần: lưu địa chỉ + token\nkoa init --url ${u} --token ${t}\n\n# 2) Chọn thư mục dự án nào dùng orchestrator (lặp lại cho từng thư mục)\nkoa add <thư-mục-dự-án> --project ${proj} --topic "<phạm vi của dự án>" --agent claude\n#    --agent: claude | codex | agy | claude,agy | auto (mọi agent có trên máy)\n\n# 3) Kiểm tra / xem danh sách / gỡ\nkoa doctor\nkoa list\nkoa remove <thư-mục-dự-án>\n\n# Codex: token đọc từ biến môi trường khi chạy Codex\nexport KOA_TOKEN=${t}`;
       $('#newtok').innerHTML = `<p class="warn">Token (chỉ hiện một lần):</p><pre>${esc(t)}</pre><p class="mut">Chỉ agent chạy trong các thư mục đã đăng ký (và thư mục con) mới dùng orchestrator. Worker chỉ vào được project bạn đã cấp ở ô "Projects" (nếu không, kết nối bị từ chối 403). Thay phần URL nếu gateway truy cập qua địa chỉ khác (relay/domain).</p><pre>${esc(cmds)}</pre>`;
     };
     m.querySelectorAll('button[data-n]').forEach(b => b.onclick = async () => { if (confirm('Thu hồi ' + b.dataset.n + '?')) { await api('DELETE', 'workers/' + b.dataset.n); render(); } });
@@ -274,7 +274,7 @@ async function card(id) {
   $('#cdel').onclick = async () => { if (confirm('Xoá card này? (chuyển vào archive)')) { await api('DELETE', 'cards/' + id); toast('Đã xoá ' + id); render(); } };
   d.scrollIntoView({ behavior: 'smooth' });
 }
-sessionStorage.removeItem('kb_q'); // the search box starts empty after a reload
+sessionStorage.removeItem('koa_q'); // the search box starts empty after a reload
 boot();
 </script>
 </body>

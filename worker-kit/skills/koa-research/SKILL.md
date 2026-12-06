@@ -1,9 +1,9 @@
 ---
-name: kb-research
-description: {{DESCRIPTION}}
+name: koa-research
+description: Tra cứu kho tri thức nội bộ của dự án koa trước khi thực hiện research mới
 ---
 
-# Tra cứu qua kho tri thức của dự án (MCP `kb`)
+# Tra cứu qua kho tri thức của dự án (MCP `koa`)
 
 **Kho này chỉ chứa tri thức của MỘT dự án: {{SCOPE}}.**
 
