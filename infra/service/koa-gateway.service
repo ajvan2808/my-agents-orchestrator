@@ -1,14 +1,14 @@
-# Linux (systemd). Install:  sudo cp kb-gateway.service /etc/systemd/system/ && sudo systemctl enable --now kb-gateway
+# Linux (systemd). Install:  sudo cp koa-gateway.service /etc/systemd/system/ && sudo systemctl enable --now koa-gateway
 # Run as a normal user that has done `claude login` (or whose env has ANTHROPIC_API_KEY): the orchestrator is the claude CLI.
 [Unit]
-Description=KB gateway (agent orchestrator)
+Description=KOA gateway (Knowledge Orchestrator Agent)
 After=network-online.target
 Wants=network-online.target
 
 [Service]
-User=kb
+User=koa
 WorkingDirectory=/opt/agent-orchestrator
-EnvironmentFile=/etc/kb-gateway.env
+EnvironmentFile=/etc/koa-gateway.env
 ExecStart=/usr/bin/env npx tsx src/main.ts serve
 Restart=on-failure
 RestartSec=5

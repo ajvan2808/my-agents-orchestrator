@@ -1,5 +1,5 @@
 // The orchestrator holds ONE project and publishes a profile of it (what it covers, when workers should / should not use it).
-// kb.mjs fetches it so every worker's skill and rules say the same thing, without anyone typing a --topic.
+// koa.mjs fetches it so every worker's skill and rules say the same thing, without anyone typing a --topic.
 
 /** Returns { profile, configured, error }. `profile` is null when the project has no profile yet or the gateway is unreachable. */
 export async function fetchProfile(mcpUrl, token, { timeoutMs = 6000 } = {}) {

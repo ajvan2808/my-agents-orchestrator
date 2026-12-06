@@ -1,5 +1,7 @@
 # Kế hoạch phát triển (chưa hiện thực)
 
+> Việc cụ thể để nhận và làm (bug, cải tiến, ý tưởng) nằm ở [`TASKS.md`](TASKS.md). File này giữ định hướng và lý do.
+
 Cập nhật 2026-12-04. Mỗi mục xuất phát từ điểm yếu đã đo trong `ADMIN.md` / `ARCHITECTURE.md` / `benchmark.html`. Lợi ích nêu dưới đây là ước lượng, chưa chạy thử.
 
 **Vấn đề gốc:** (1) search bằng agent tốn 13–310k token mỗi lần, câu không có đáp án đắt nhất; (2) index chỉ khớp từ vựng (embedder `hash`), chưa rerank; (3) kho không tự tốt lên: worker ít `publish_result`, nguồn mâu thuẫn không phân xử được, upload trùng sinh card trùng.

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Probe responder: lets the orchestrator ask THIS laptop's agent whether it knows something (step S3).
 //
-//   node worker-kit/probe-responder.mjs --url https://kb.example.com --token <token> --cwd ~/work/notes,~/work/repo
+//   node worker-kit/probe-responder.mjs --url https://koa.example.com --token <token> --cwd ~/work/notes,~/work/repo
 //
 // - Connects OUT to the gateway (long-poll), so it works behind NAT/proxies; no inbound port.
 // - Answers with one short, read-only headless call to YOUR agent, restricted to the --cwd directories:
@@ -12,7 +12,7 @@
 // - Opt-in: run it only if you want to help; stop it any time.
 //
 // Options: --url --token --cwd <dir[,dir…]> [--agent claude|codex|agy] [--daily-cap-tokens 20000] [--model <name>]
-//          [--bin <path to the agent CLI>] [--wait-ms 25000] [--state-dir ~/.kb-probe] [--once]
+//          [--bin <path to the agent CLI>] [--wait-ms 25000] [--state-dir ~/.koa-probe] [--once]
 // Notes:   codex: only the first --cwd directory is used (its --add-dir would grant write access). codex reports no token usage
 //          in plain mode, so its cost is estimated (chars/4) and undercounts. agy has no read-only flag: headless agy denies
 //          anything that needs approval, and the directory must be trusted (run `agy` once there).
@@ -30,15 +30,15 @@ const opt = (n, d) => {
 };
 const flag = (n) => argv.includes(`--${n}`);
 
-const base = (opt('url', process.env.KB_URL) ?? '').replace(/\/+$/, '').replace(/\/mcp$/, '');
-const token = opt('token', process.env.KB_TOKEN);
+const base = (opt('url', process.env.KOA_URL ?? process.env.KB_URL) ?? '').replace(/\/+$/, '').replace(/\/mcp$/, '');
+const token = opt('token', process.env.KOA_TOKEN ?? process.env.KB_TOKEN);
 const dirs = (opt('cwd', '') ?? '').split(',').map((s) => s.trim()).filter(Boolean).map((d) => path.resolve(d.replace(/^~(?=$|\/)/, os.homedir())));
 const cap = Number(opt('daily-cap-tokens', 20000));
 const agent = opt('agent', 'claude');
 const model = opt('model'); // claude defaults to haiku inside the adapter; codex/agy use their own default
 const bin = opt('bin', opt('claude-bin')); // --claude-bin kept as an alias
 const waitMs = Number(opt('wait-ms', 25000));
-const stateDir = path.resolve(opt('state-dir', path.join(os.homedir(), '.kb-probe')).replace(/^~(?=$|\/)/, os.homedir()));
+const stateDir = path.resolve(opt('state-dir', path.join(os.homedir(), '.koa-probe')).replace(/^~(?=$|\/)/, os.homedir()));
 const once = flag('once');
 
 if (!base || !token || dirs.length === 0 || flag('help') || !AGENT_IDS.includes(agent)) {

@@ -4,9 +4,9 @@
 # Only the worker-facing paths are forwarded. /dashboard and /admin/api are NOT exposed to the Internet:
 # reach them over the tunnel (e.g. ssh -L 8787:10.10.0.2:8787 relay) or via your VPN.
 #
-# Replace kb.example.com with your domain (DNS A record -> this server). Caddy gets the TLS certificate itself.
+# Replace koa.example.com with your domain (DNS A record -> this server). Caddy gets the TLS certificate itself.
 
-kb.example.com {
+koa.example.com {
 	encode zstd gzip
 
 	@worker path /mcp /probe/poll /probe/answer /healthz
@@ -29,6 +29,6 @@ kb.example.com {
 	}
 
 	log {
-		output file /var/log/caddy/kb-access.log
+		output file /var/log/caddy/koa-access.log
 	}
 }

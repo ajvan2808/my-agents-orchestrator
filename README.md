@@ -9,35 +9,36 @@ Cần: Node.js ≥ 18 và agent đã đăng nhập (`claude`, `codex` hoặc `ag
 **URL và token: xin quản trị viên.**
 
 ```bash
-# 1. Cài công cụ `kb` (một lần)
-npm install -g agent-kb-worker
+# 1. Cài công cụ `koa` (một lần)
+npm install -g koa-worker
 
 # 2. Lưu URL và token (một lần)
-kb init --url <URL> --token <TOKEN>
+koa init --url <URL> --token <TOKEN>
 
 # 3. Đăng ký thư mục dự án (gõ . nếu đang đứng trong đó)
-kb add .
+koa add .
 
 # 4. Kiểm tra
-kb doctor
+koa doctor
 ```
 
-Rồi **mở agent trong thư mục đó** (Claude Code: gõ `/mcp` để thấy `kb`) và làm việc như bình thường; agent tự hỏi kho khi cần.
+Rồi **mở agent trong thư mục đó** (Claude Code: gõ `/mcp` để thấy `koa`) và làm việc như bình thường; agent tự hỏi kho khi cần.
 
 ## Dùng hằng ngày
 
 | Việc | Lệnh |
 |---|---|
-| Xem thư mục đã đăng ký | `kb list` |
-| Gỡ một thư mục | `kb remove <thư-mục>` |
-| Đổi URL/token | `kb init --url … --token …` rồi `kb sync` |
-| Cập nhật công cụ | `npm update -g agent-kb-worker` |
+| Xem thư mục đã đăng ký | `koa list` |
+| Gỡ một thư mục | `koa remove <thư-mục>` |
+| Đổi URL/token | `koa init --url … --token …` rồi `koa sync` |
+| Cập nhật công cụ | `npm update -g koa-worker` |
 
 Không nhờ agent nộp mật khẩu, token hay dữ liệu nhạy cảm vào kho.
 
 ## Gặp lỗi
 
-Liên hệ quản trị viên và gửi kèm kết quả của `kb doctor`.
+Liên hệ quản trị viên và gửi kèm kết quả của `koa doctor`.
 
 ---
 Dành cho quản trị viên: [`docs/ADMIN.md`](docs/ADMIN.md)
+Muốn đóng góp (báo lỗi, đề xuất, nhận việc): [`docs/TASKS.md`](docs/TASKS.md)

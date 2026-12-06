@@ -1,22 +1,22 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- macOS (launchd). Edit paths, then:
-     cp com.kb.gateway.plist ~/Library/LaunchAgents/ && launchctl load ~/Library/LaunchAgents/com.kb.gateway.plist
+     cp com.koa.gateway.plist ~/Library/LaunchAgents/ && launchctl load ~/Library/LaunchAgents/com.koa.gateway.plist
      Runs as your user, so the `claude` login is available. -->
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>Label</key><string>com.kb.gateway</string>
+  <key>Label</key><string>com.koa.gateway</string>
   <key>WorkingDirectory</key><string>/Users/YOU/agent-orchestrator</string>
   <key>ProgramArguments</key>
   <array><string>/usr/bin/env</string><string>npx</string><string>tsx</string><string>src/main.ts</string><string>serve</string></array>
   <key>EnvironmentVariables</key>
   <dict>
     <key>PATH</key><string>/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin</string>
-    <key>KB_ADMIN_TOKEN</key><string>change-me-long-random</string>
+    <key>KOA_ADMIN_TOKEN</key><string>change-me-long-random</string>
   </dict>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
-  <key>StandardOutPath</key><string>/tmp/kb-gateway.log</string>
-  <key>StandardErrorPath</key><string>/tmp/kb-gateway.log</string>
+  <key>StandardOutPath</key><string>/tmp/koa-gateway.log</string>
+  <key>StandardErrorPath</key><string>/tmp/koa-gateway.log</string>
 </dict>
 </plist>

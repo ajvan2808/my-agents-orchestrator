@@ -75,7 +75,7 @@ export class TransformersEmbedder implements Embedder {
         // @ts-ignore optional dependency
         mod = await import('@huggingface/transformers');
       } catch {
-        throw new Error('KB_EMBEDDER=transformers:* needs `npm i @huggingface/transformers`');
+        throw new Error('KOA_EMBEDDER=transformers:* needs `npm i @huggingface/transformers`');
       }
       return mod.pipeline('feature-extraction', this.model, { dtype: 'q8' });
     })();

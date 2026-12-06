@@ -1,11 +1,11 @@
 {
-  "name": "agent-kb-worker",
+  "name": "koa-worker",
   "version": "0.1.0",
   "description": "Worker CLI: connect Claude Code, Codex or Antigravity in your project folders to the team's shared knowledge base",
   "type": "module",
   "license": "UNLICENSED",
-  "bin": { "kb": "kb.mjs" },
-  "files": ["kb.mjs", "install.mjs", "probe-responder.mjs", "lib", "skills"],
+  "bin": { "koa": "koa.mjs" },
+  "files": ["koa.mjs", "install.mjs", "probe-responder.mjs", "lib", "skills"],
   "engines": { "node": ">=18" },
   "repository": { "type": "git", "url": "git+https://github.com/nhantran1245/my-agents-orchestrator.git", "directory": "worker-kit" }
 }

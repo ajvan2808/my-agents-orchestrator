@@ -1,24 +1,24 @@
 #!/usr/bin/env node
-// Install the kb worker kit for one or more agents.
+// Install the koa worker kit for one or more agents.
 //
-// Only prompts about ONE project should use the kb, so the default is a PER-PROJECT install:
+// Only prompts about ONE project should use the koa, so the default is a PER-PROJECT install:
 //
 //   node worker-kit/install.mjs --agent claude --dir ~/work/billing --project billing \
-//        --topic "dự án Billing: kiến trúc, API nội bộ, quy ước" --url https://kb.example.com/mcp --token <token>
+//        --topic "dự án Billing: kiến trúc, API nội bộ, quy ước" --url https://koa.example.com/mcp --token <token>
 //
-//   --dir <path>        the project directory (required unless --scope user). Everything is written THERE, so the kb tools
+//   --dir <path>        the project directory (required unless --scope user). Everything is written THERE, so the koa tools
 //                       exist only when your agent is opened in that directory; other directories are untouched.
-//   --project <name>    bind the connection to this KB project: the session sees only that project's knowledge (+ shared)
+//   --project <name>    bind the connection to this KOA project: the session sees only that project's knowledge (+ shared)
 //                       and everything it publishes belongs to it. The token must have access to the project.
-//   --topic "<text>"    what the kb covers. Written into the skill/rules so the agent skips the kb for unrelated prompts.
+//   --topic "<text>"    what the koa covers. Written into the skill/rules so the agent skips the koa for unrelated prompts.
 //   --share             write rules/skill as normal project files meant to be committed (default: personal files that are
 //                       kept out of git via .git/info/exclude).  --with-rules  ALSO write the skill and a rules block (CLAUDE.local.md / AGENTS.md);
 //                       by default only the MCP connection and its permissions are installed.
 //
-//   --scope user        old behaviour: install globally, the kb tools are available in every project.
+//   --scope user        old behaviour: install globally, the koa tools are available in every project.
 //   --agent <claude|codex|agy|auto|generic|a,b>   (default claude)
 //
-// Undo an install with the same arguments plus --uninstall (add --block-web if you used it). For a list of folders prefer worker-kit/kb.mjs.
+// Undo an install with the same arguments plus --uninstall (add --block-web if you used it). For a list of folders prefer worker-kit/koa.mjs.
 // Other options: --dry-run  --no-mcp  --token-in-config (codex)  --centralize (stronger "do not web-search" wording)
 //   --block-web (hard-block the agent's own web tools: claude deny list / codex web_search; blocks ALL prompts in scope)
 //   --claude-dir <dir> / --codex-dir <dir> (user scope only)
@@ -40,7 +40,7 @@ const opt = (n, d) => {
 
 const usage = () =>
   console.log(
-    'usage: node worker-kit/install.mjs --agent <claude|codex|agy|auto|generic|a,b> --dir <project dir> [--project <kb project>] [--topic "<scope>"]\n' +
+    'usage: node worker-kit/install.mjs --agent <claude|codex|agy|auto|generic|a,b> --dir <project dir> [--project <koa project>] [--topic "<scope>"]\n' +
       '                                   --url <https://host/mcp> --token <token>\n' +
       '       (global install instead of per-project: --scope user)\n' +
       '       [--with-rules] [--share] [--centralize] [--block-web] [--no-mcp] [--token-in-config] [--dry-run] [--claude-dir <dir>] [--codex-dir <dir>]',
@@ -53,7 +53,7 @@ if (flag('help')) {
 
 const dry = flag('dry-run');
 const url = opt('url');
-const token = opt('token', process.env.KB_TOKEN);
+const token = opt('token', process.env.KOA_TOKEN || process.env.KB_TOKEN);
 const noMcp = flag('no-mcp');
 const tokenInConfig = flag('token-in-config');
 const agentArg = opt('agent', 'claude');
@@ -119,9 +119,9 @@ const pf = await fetchProfile(url, token);
 ctx.profile = pf.profile;
 ctx.profileUnknown = !!pf.error && pf.error !== 'no url/token';
 if (pf.profile) console.log(`Hồ sơ dự án từ orchestrator: "${pf.profile.name}"`);
-ctx.skill = renderSkill(fs.readFileSync(path.join(here, 'skills/kb-research/SKILL.md'), 'utf8'), ctx);
-console.log(scope === 'project' ? `Cài theo dự án: ${dir ?? '(generic)'}${ctx.kbProject ? `  ·  KB project: ${ctx.kbProject}` : ''}` : 'Cài toàn cục (--scope user): kb có mặt ở mọi dự án.');
-console.log(`Phạm vi của kb: ${scopeText(ctx)}`);
+ctx.skill = renderSkill(fs.readFileSync(path.join(here, 'skills/koa-research/SKILL.md'), 'utf8'), ctx);
+console.log(scope === 'project' ? `Cài theo dự án: ${dir ?? '(generic)'}${ctx.kbProject ? `  ·  KOA project: ${ctx.kbProject}` : ''}` : 'Cài toàn cục (--scope user): koa có mặt ở mọi dự án.');
+console.log(`Phạm vi của koa: ${scopeText(ctx)}`);
 
 let failed = 0;
 const allNotes = [];

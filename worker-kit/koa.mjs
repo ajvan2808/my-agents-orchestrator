@@ -1,17 +1,17 @@
 #!/usr/bin/env node
-// kb: choose which of YOUR project folders use the team's orchestrator.
+// koa: choose which of YOUR project folders use the team's orchestrator.
 //
-// Only an agent (Claude Code / Codex / Antigravity) started inside a registered folder, or below it, gets the kb MCP tools and
+// Only an agent (Claude Code / Codex / Antigravity) started inside a registered folder, or below it, gets the koa MCP tools and
 // calls the orchestrator. Everywhere else nothing changes: no MCP server, no rules, no extra tokens.
 //
-//   kb init   --url https://kb.example.com/mcp --token <token> [--agent claude,codex,agy|auto]
-//   kb add    ~/work/billing --project billing --topic "Billing: API thanh toán, quy ước" [--agent claude]
-//   kb list
-//   kb doctor                      check gateway, token, project access and every registered folder
-//   kb sync                        re-apply everything (after changing url/token, or an agent upgrade)
-//   kb remove ~/work/billing [--agent codex]    undo it for a folder (or one agent in it)
+//   koa init   --url https://koa.example.com/mcp --token <token> [--agent claude,codex,agy|auto]
+//   koa add    ~/work/billing --project billing --topic "Billing: API thanh toán, quy ước" [--agent claude]
+//   koa list
+//   koa doctor                      check gateway, token, project access and every registered folder
+//   koa sync                        re-apply everything (after changing url/token, or an agent upgrade)
+//   koa remove ~/work/billing [--agent codex]    undo it for a folder (or one agent in it)
 //
-// add/remove/sync accept --dry-run. `add` options: --project <kb project> --topic "<scope>" --agent <a,b|auto> --share
+// add/remove/sync accept --dry-run. `add` options: --project <koa project> --topic "<scope>" --agent <a,b|auto> --share
 //   --with-rules (also write a skill and rules block; default is MCP only) --no-rules --share --centralize --block-web --token-in-config (codex).  Everything `add` does is described in docs/SETUP.md.
 
 import fs from 'node:fs';
@@ -36,9 +36,9 @@ const die = (m, code = 2) => {
   console.error(m);
   process.exit(code);
 };
-const tokenOf = (cfg) => process.env.KB_TOKEN || cfg.token || '';
+const tokenOf = (cfg) => process.env.KOA_TOKEN || process.env.KB_TOKEN || cfg.token || '';
 
-// The orchestrator's project profile (what the project is, when to use / not use the kb). One fetch per command.
+// The orchestrator's project profile (what the project is, when to use / not use the koa). One fetch per command.
 let PROFILE = { profile: null, configured: false, error: null };
 async function loadProfile(cfg, { quiet = false } = {}) {
   const r = await fetchProfile(cfg.url, tokenOf(cfg));
@@ -50,14 +50,14 @@ async function loadProfile(cfg, { quiet = false } = {}) {
   } else if (!r.error) {
     delete cfg.profile; // the orchestrator answered: it has no profile (or the admin removed it)
     PROFILE = r;
-    say('Orchestrator chưa khai báo hồ sơ dự án; dùng hướng dẫn chung. Quản trị khai báo ở dashboard, tab Project, rồi worker chạy "kb sync".');
+    say('Orchestrator chưa khai báo hồ sơ dự án; dùng hướng dẫn chung. Quản trị khai báo ở dashboard, tab Project, rồi worker chạy "koa sync".');
   } else if (cfg.profile) {
     // cannot ask right now (no token for this agent, or the gateway is down): keep the last known guidance instead of downgrading it
     PROFILE = { profile: cfg.profile, configured: true, error: null };
     if (r.error !== 'no url/token') say(`Không hỏi được orchestrator (${r.error}); dùng hồ sơ dự án "${cfg.profile.name}" đã lưu lần trước.`);
   } else {
     PROFILE = r;
-    if (r.error !== 'no url/token') say(`Cảnh báo: không lấy được hồ sơ dự án (${r.error}); dùng hướng dẫn chung. Chạy "kb sync" khi gateway sẵn sàng.`);
+    if (r.error !== 'no url/token') say(`Cảnh báo: không lấy được hồ sơ dự án (${r.error}); dùng hướng dẫn chung. Chạy "koa sync" khi gateway sẵn sàng.`);
   }
 }
 
@@ -79,7 +79,7 @@ function ctxOf(cfg, f) {
     share: !!f.share, withRules: !!f.withRules, centralize: !!f.centralize, blockWeb: !!f.blockWeb, tokenInConfig: !!f.tokenInConfig, noMcp: false,
     profile: PROFILE.profile, profileUnknown: !!PROFILE.error,
   };
-  c.skill = renderSkill(fs.readFileSync(path.join(here, 'skills/kb-research/SKILL.md'), 'utf8'), c);
+  c.skill = renderSkill(fs.readFileSync(path.join(here, 'skills/koa-research/SKILL.md'), 'utf8'), c);
   return c;
 }
 
@@ -90,7 +90,7 @@ function applyFolder(cfg, f, agents) {
   for (const a of agents) {
     console.log(`\n[${a}] ${f.dir}`);
     if (needsToken(a, f) && !tokenOf(cfg)) {
-      console.error(`  FAILED: cần token. Chạy "kb init --token …" hoặc đặt KB_TOKEN.`);
+      console.error(`  FAILED: cần token. Chạy "koa init --token …" hoặc đặt KOA_TOKEN.`);
       continue;
     }
     try {
@@ -106,14 +106,14 @@ function applyFolder(cfg, f, agents) {
 
 function requireConfig() {
   const cfg = loadConfig();
-  if (!cfg.url) die('Chưa có cấu hình. Chạy trước: kb init --url <https://host/mcp> --token <token>');
+  if (!cfg.url) die('Chưa có cấu hình. Chạy trước: koa init --url <https://host/mcp> --token <token>');
   return cfg;
 }
 
 const usage = () =>
   console.log(
     [
-      'kb: chọn thư mục dự án nào dùng orchestrator',
+      'koa: chọn thư mục dự án nào dùng orchestrator',
       '  init   --url <https://host/mcp> [--token <t>] [--agent claude,codex,agy|auto] [--no-save-token]',
       '  add    <thư mục> [--project <tên>] [--topic "<phạm vi>"] [--agent a,b] [--with-rules] [--no-rules] [--share] [--centralize] [--block-web] [--token-in-config] [--dry-run]',
       '  list   [--json]',
@@ -135,23 +135,23 @@ switch (cmd) {
     }
     if (cfg.url && cfg.url !== url) delete cfg.profile; // a different orchestrator: its profile is not ours
     cfg.url = url;
-    const t = opt('token', process.env.KB_TOKEN);
+    const t = opt('token', process.env.KOA_TOKEN || process.env.KB_TOKEN);
     if (t && !flag('no-save-token')) cfg.token = t;
     if (opt('agent')) cfg.agents = opt('agent') === 'auto' ? 'auto' : agentsFrom(opt('agent'));
     saveConfig(cfg);
-    console.log(`Đã lưu ${configPath()} (chmod 600)${cfg.token ? ': có chứa token, giữ file này riêng tư' : ': chưa lưu token (dùng biến KB_TOKEN khi chạy add/sync)'}.`);
+    console.log(`Đã lưu ${configPath()} (chmod 600)${cfg.token ? ': có chứa token, giữ file này riêng tư' : ': chưa lưu token (dùng biến KOA_TOKEN khi chạy add/sync)'}.`);
     console.log(`Gateway: ${cfg.url} · agent mặc định: ${Array.isArray(cfg.agents) ? cfg.agents.join(', ') : 'tự phát hiện trên PATH'}`);
-    console.log(cfg.folders.length ? 'Đổi URL/token xong thì chạy:  kb sync' : 'Tiếp theo:  kb add <thư-mục-dự-án> --project <tên> --topic "<phạm vi>"');
+    console.log(cfg.folders.length ? 'Đổi URL/token xong thì chạy:  koa sync' : 'Tiếp theo:  koa add <thư-mục-dự-án> --project <tên> --topic "<phạm vi>"');
     break;
   }
 
   case 'add': {
     const cfg = requireConfig();
     const d = positional();
-    if (!d) die('add cần thư mục dự án: kb add <thư mục> [--project …]');
+    if (!d) die('add cần thư mục dự án: koa add <thư mục> [--project …]');
     const dir = canonical(d.replace(/^~(?=$|\/)/, process.env.HOME ?? ''));
     if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) die(`không phải thư mục tồn tại: ${dir}`);
-    if (dir === canonical(process.env.HOME ?? '/') || dir === path.parse(dir).root) die('Từ chối đăng ký thư mục home hoặc thư mục gốc: kb sẽ có mặt ở gần như mọi nơi. Chọn thư mục của một dự án cụ thể.');
+    if (dir === canonical(process.env.HOME ?? '/') || dir === path.parse(dir).root) die('Từ chối đăng ký thư mục home hoặc thư mục gốc: koa sẽ có mặt ở gần như mọi nơi. Chọn thư mục của một dự án cụ thể.');
     await loadProfile(cfg);
     const prev = findFolder(cfg, dir);
     const f = {
@@ -169,8 +169,8 @@ switch (cmd) {
     };
     const want = agentsFrom(opt('agent'), prev?.agents ?? cfg.agents);
     if (!want.length) die('Không tìm thấy agent nào trên PATH (claude, codex, agy). Cài agent hoặc chỉ định --agent.');
-    console.log(`Đăng ký thư mục: ${dir}${f.project ? `  ·  KB project: ${f.project}` : ''}`);
-    console.log(`Phạm vi của kb: ${scopeText({ topic: f.topic, kbProject: f.project })}`);
+    console.log(`Đăng ký thư mục: ${dir}${f.project ? `  ·  KOA project: ${f.project}` : ''}`);
+    console.log(`Phạm vi của koa: ${scopeText({ topic: f.topic, kbProject: f.project })}`);
     const ok = applyFolder(cfg, f, want);
     if (!flag('dry-run')) {
       f.agents = [...new Set([...(prev?.agents ?? []), ...ok])];
@@ -191,7 +191,7 @@ switch (cmd) {
       break;
     }
     if (!cfg.folders.length) {
-      console.log('Chưa đăng ký thư mục nào. Thêm bằng:  kb add <thư-mục-dự-án> --project <tên>');
+      console.log('Chưa đăng ký thư mục nào. Thêm bằng:  koa add <thư-mục-dự-án> --project <tên>');
       break;
     }
     for (const f of cfg.folders) {
@@ -210,7 +210,7 @@ switch (cmd) {
       if (!ok) bad++;
       console.log(`${ok ? '✓' : '✗'} ${msg}`);
     };
-    line(!!cfg.url, `cấu hình ${configPath()}${cfg.url ? '' : ' (chạy kb init)'}`);
+    line(!!cfg.url, `cấu hình ${configPath()}${cfg.url ? '' : ' (chạy koa init)'}`);
     if (!cfg.url) process.exit(1);
     const base = new URL(cfg.url);
     base.search = '';
@@ -229,7 +229,7 @@ switch (cmd) {
     const projects = [...new Set(cfg.folders.map((f) => f.project ?? ''))];
     for (const p of projects.length ? projects : ['']) {
       if (!token) {
-        console.log(`- token: chưa có (kb init --token … hoặc KB_TOKEN); bỏ qua kiểm tra${p ? ` project "${p}"` : ''}`);
+        console.log(`- token: chưa có (koa init --token … hoặc KOA_TOKEN); bỏ qua kiểm tra${p ? ` project "${p}"` : ''}`);
         continue;
       }
       const u = new URL(cfg.url);
@@ -238,7 +238,7 @@ switch (cmd) {
         const r = await fetch(u, {
           method: 'POST',
           headers: { Authorization: `Bearer ${token}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
-          body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'kb-doctor', version: '0' } } }),
+          body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'koa-doctor', version: '0' } } }),
           signal: AbortSignal.timeout(8000),
         });
         line(r.status === 200, `token${p ? ` + project "${p}"` : ''}: ${r.status === 200 ? 'hợp lệ' : r.status === 401 ? 'token sai hoặc đã bị thu hồi (401)' : r.status === 403 ? 'token KHÔNG có quyền với project này (403)' : `HTTP ${r.status}`}`);
@@ -255,7 +255,7 @@ switch (cmd) {
         for (const r of verifyInstall(a, ctxOf(cfg, f))) line(r.ok, `${a}: ${r.msg}`);
       }
     }
-    console.log(bad ? `\n${bad} vấn đề. Thử: kb sync` : '\nTất cả ổn.');
+    console.log(bad ? `\n${bad} vấn đề. Thử: koa sync` : '\nTất cả ổn.');
     process.exit(bad ? 1 : 0);
     break;
   }
@@ -266,7 +266,7 @@ switch (cmd) {
     let failed = 0;
     for (const f of cfg.folders) {
       if (!fs.existsSync(f.dir)) {
-        console.error(`\n✗ ${f.dir} không còn tồn tại (kb remove để xoá khỏi danh sách)`);
+        console.error(`\n✗ ${f.dir} không còn tồn tại (koa remove để xoá khỏi danh sách)`);
         failed++;
         continue;
       }
@@ -282,10 +282,10 @@ switch (cmd) {
   case 'remove': {
     const cfg = loadConfig();
     const d = positional();
-    if (!d) die('remove cần thư mục: kb remove <thư mục> [--agent a]');
+    if (!d) die('remove cần thư mục: koa remove <thư mục> [--agent a]');
     const dir = canonical(d.replace(/^~(?=$|\/)/, process.env.HOME ?? ''));
     const f = findFolder(cfg, dir);
-    if (!f) die(`${dir} chưa được đăng ký (xem: kb list)`, 1);
+    if (!f) die(`${dir} chưa được đăng ký (xem: koa list)`, 1);
     const drop = opt('agent') ? agentsFrom(opt('agent')) : [...f.agents];
     const keep = f.agents.filter((a) => !drop.includes(a));
     const out = io();
